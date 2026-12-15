@@ -155,17 +155,21 @@ detect_disc_kind() {
    local info discid ntracks offsets query response categories match title
    info=$(cd-discid "${DRIVE}" 2>/dev/null)
    if [[ -z "${info}" ]]; then
+      printf "%s : CDDB lookup: cd-discid failed, assuming audio.\n" "$(date "+%d.%m.%Y %T")" >&2
       echo "audio"
       return
    fi
    read -r discid ntracks offsets <<< "${info}"
 
    query="${CDDB_URL}?cmd=cddb+query+${discid}+${ntracks}+${offsets// /+}&hello=ripper+docker-ripper+docker-ripper+1&proto=6"
+   printf "%s : CDDB query: %s\n" "$(date "+%d.%m.%Y %T")" "${query}" >&2
    response=$(curl -sf --max-time 15 "${query}" 2>/dev/null)
    if [[ -z "${response}" ]]; then
+      printf "%s : CDDB lookup: no response, assuming audio.\n" "$(date "+%d.%m.%Y %T")" >&2
       echo "audio"
       return
    fi
+   printf "%s : CDDB response: %s\n" "$(date "+%d.%m.%Y %T")" "${response}" >&2
 
    # match lines look like: "200 <category> <discid> <title>"
    categories=$(echo "${response}" | awk '/^(200|210|211) /{print $2}')
@@ -179,6 +183,7 @@ detect_disc_kind() {
    if [[ -n "${match}" ]]; then
       match="${match// /+}"
       title=$(curl -sf --max-time 15 "${CDDB_URL}?cmd=cddb+read+${match}&hello=ripper+docker-ripper+docker-ripper+1&proto=6" 2>/dev/null | grep -m1 -i "^DTITLE=")
+      printf "%s : CDDB title: %s\n" "$(date "+%d.%m.%Y %T")" "${title:-none}" >&2
       title="${title,,}"
       if [[ "${title}" =~ (audiobook|unabridged|spoken|hoerbuch|hörbuch) ]]; then
          echo "audiobook"
