@@ -7,7 +7,9 @@ RUN apt-get update \
     lsscsi \
     setcd \
     abcde \
+    cd-discid \
     ccextractor \
+    curl \
     eject \
     eyed3 \
     flac \

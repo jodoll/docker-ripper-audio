@@ -2,6 +2,7 @@
 
 RIPPER_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 LOGFILE="${LOG_FILE:-${RIPPER_DIR}/Ripper.log}"
+CDDB_URL="http://gnudb.gnudb.org/~cddb/cddb.cgi"
 
 # Startup Info
 printf "%s : Starting Ripper. Optical Discs will be detected and ripped within 60 seconds.\n" "$(date "+%d.%m.%Y %T")"
@@ -24,6 +25,7 @@ printf "%s : Starting Ripper. Optical Discs will be detected and ripped within 6
 : "${FILEUSER:=nobody}"
 : "${FILEGROUP:=users}"
 : "${FILEMODE:=g+rw}"
+: "${RIPMODE:=auto}"
 # Print the values of configuration options if DEBUG is enabled
 if [[ "$DEBUG" == true ]]; then
    printf "SEPARATERAWFINISH: %s\n" "$SEPARATERAWFINISH"
@@ -43,6 +45,7 @@ if [[ "$DEBUG" == true ]]; then
    printf "FILEUSER: %s\n" "$FILEUSER"
    printf "FILEGROUP: %s\n" "$FILEGROUP"
    printf "FILEMODE: %s\n" "$FILEMODE"
+   printf "RIPMODE: %s\n" "$RIPMODE"
 fi
 
 JUST_MADE_ISO=false
@@ -117,18 +120,79 @@ check_disc() {
    fi
 }
 
+# Determine the disc kind: audiobook or music CD.
+# RIPMODE pins it; otherwise auto-detect via gnudb (CDDB): audiobooks are
+# usually filed under the 'spokenword' category or carry matching title
+# keywords. Fallback on any lookup failure: audio.
+detect_disc_kind() {
+   case "${RIPMODE}" in
+      audio|audiobook)
+         echo "${RIPMODE}"
+         return
+         ;;
+   esac
+
+   local info discid ntracks offsets query response categories match title
+   info=$(cd-discid "${DRIVE}" 2>/dev/null)
+   if [[ -z "${info}" ]]; then
+      echo "audio"
+      return
+   fi
+   read -r discid ntracks offsets <<< "${info}"
+
+   query="${CDDB_URL}?cmd=cddb+query+${discid}+${ntracks}+${offsets// /+}&hello=ripper+docker-ripper+docker-ripper+1&proto=6"
+   response=$(curl -sf --max-time 15 "${query}" 2>/dev/null)
+   if [[ -z "${response}" ]]; then
+      echo "audio"
+      return
+   fi
+
+   # match lines look like: "200 <category> <discid> <title>"
+   categories=$(echo "${response}" | awk '/^(200|210|211) /{print $2}')
+   if echo "${categories}" | grep -q "^spokenword$"; then
+      echo "audiobook"
+      return
+   fi
+
+   # check the title of the first match for audiobook keywords
+   match=$(echo "${response}" | awk '/^(200|210|211) /{print $2" "$3; exit}')
+   if [[ -n "${match}" ]]; then
+      match="${match// /+}"
+      title=$(curl -sf --max-time 15 "${CDDB_URL}?cmd=cddb+read+${match}&hello=ripper+docker-ripper+docker-ripper+1&proto=6" 2>/dev/null | grep -m1 -i "^DTITLE=")
+      title="${title,,}"
+      if [[ "${title}" =~ (audiobook|unabridged|spoken|hoerbuch|hörbuch) ]]; then
+         echo "audiobook"
+         return
+      fi
+   fi
+
+   echo "audio"
+}
+
 handle_cd_disc() {
    local disc_info="$1"
    debug_log "Handling CD disc."
+   local kind output_format
+   kind=$(detect_disc_kind)
+   case "${kind}" in
+      audiobook)
+         output_format="mp3"
+         printf "%s : CD detected: Audiobook, saving as MP3\n" "$(date "+%d.%m.%Y %T")"
+         ;;
+      *)
+         output_format="flac"
+         printf "%s : CD detected: Music, saving as FLAC\n" "$(date "+%d.%m.%Y %T")"
+         ;;
+   esac
+   debug_log "Disc kind: ${kind}, output format: ${output_format}"
    local alt_rip="${RIPPER_DIR}/CDrip.sh"
    if [[ -f $alt_rip && -x $alt_rip ]]; then
       printf "%s : CD detected: Executing %s\n" "$(date "+%d.%m.%Y %T")" "$alt_rip"
       debug_log "Executing alternative CD rip script."
       $alt_rip "$DRIVE" "$STORAGE_CD" "$LOGFILE"
    else
-      printf "%s : CD detected: Saving MP3 and FLAC\n" "$(date "+%d.%m.%Y %T")"
-      debug_log "Saving CD as MP3 and FLAC."
-      /usr/bin/abcde -d "$DRIVE" -c "${RIPPER_DIR}/abcde.conf" -N -x -l >>"$LOGFILE" 2>&1
+      debug_log "Saving CD as ${output_format}."
+      /usr/bin/abcde -d "$DRIVE" -c "${RIPPER_DIR}/abcde.conf" -N -x -l -o "${output_format}" >>"$LOGFILE" 2>&1
    fi
    printf "%s : Completed CD rip.\n" "$(date "+%d.%m.%Y %T")"
    debug_log "Completed CD rip."

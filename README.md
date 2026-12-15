@@ -89,6 +89,7 @@ Check the device mount points and optional settings before you run the container
 - `USER`: Optional - user name for the integrated web ui (requires PASS to be set) - if not set, the web ui will not require authentication
 - `PASS`: Optional - password for the integrated web ui (requires USER to be set) - if not set, the web ui will not require authentication
 - `LOG_FILE`: Optional - path of the Ripper log file. Default is `/work/Ripper.log`
+- `RIPMODE`: Optional - `auto`, `audio` or `audiobook`. With `auto`, audiobooks are detected via the gnudb category/title and ripped as MP3, music CDs are ripped as FLAC. Falls back to `audio` if the lookup fails. Default is `auto`.
 
 ### Building and Running with Docker Compose
 
