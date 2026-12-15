@@ -298,9 +298,14 @@ EOF
    info=$(cd-discid "${DRIVE}" 2>/dev/null)
    if [[ -z "${info}" ]]; then
       printf "%s : ERROR: could not read the disc TOC, not ripping.\n" "$(date "+%d.%m.%Y %T")"
+      unset RIPPER_DISCID
       return
    fi
    read -r discid ntracks offsets <<<"${info}"
+   # Expose the disc id to abcde: when a CDDB lookup fails, abcde.conf
+   # appends it to the "Unknown Album" folder name so consecutive unknown
+   # discs do not overwrite each other.
+   export RIPPER_DISCID="${discid}"
 
    local trackqueue remaining start_line skip_start failed seen t
    SKIP_EVENTS=""
