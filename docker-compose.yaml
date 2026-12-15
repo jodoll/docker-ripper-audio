@@ -3,7 +3,7 @@ services:
     container_name: Ripper
     image: ghcr.io/jodoll/docker-ripper-audio:latest
     #volumes:
-      #- ./ripper-config:/config:rw # optional - path to the config folder - if not provided, a default config will be used
+      #- ./ripper-config:/config:ro # optional - read-only path to the config folder with overrides for ripper.sh, abcde.conf and CDrip.sh - if not provided, defaults will be used
       #- ./ripper-output:/out:rw
     devices:
       - /dev/sr0:/dev/sr0

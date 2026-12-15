@@ -1,7 +1,7 @@
 #!/bin/bash
 
 RIPPER_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-LOGFILE="/config/Ripper.log"
+LOGFILE="${LOG_FILE:-${RIPPER_DIR}/Ripper.log}"
 
 # Startup Info
 printf "%s : Starting Ripper. Optical Discs will be detected and ripped within 60 seconds.\n" "$(date "+%d.%m.%Y %T")"
@@ -128,7 +128,7 @@ handle_cd_disc() {
    else
       printf "%s : CD detected: Saving MP3 and FLAC\n" "$(date "+%d.%m.%Y %T")"
       debug_log "Saving CD as MP3 and FLAC."
-      /usr/bin/abcde -d "$DRIVE" -c /ripper/abcde.conf -N -x -l >>"$LOGFILE" 2>&1
+      /usr/bin/abcde -d "$DRIVE" -c "${RIPPER_DIR}/abcde.conf" -N -x -l >>"$LOGFILE" 2>&1
    fi
    printf "%s : Completed CD rip.\n" "$(date "+%d.%m.%Y %T")"
    debug_log "Completed CD rip."

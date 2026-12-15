@@ -2,25 +2,30 @@
 
 echo "Using this daily? Please sponsor me at https://github.com/sponsors/rix1337 - any amount counts!"
 
-mkdir -p /config
+# /config (may be mounted read-only) is only read from. The scripts are run
+# from a fresh copy in /work, rebuilt at every container start.
+WORK_DIR=/work
+mkdir -p ${WORK_DIR}
 
-# copy default script
-if [[ ! -f /config/ripper.sh ]]; then
-    cp /ripper/ripper.sh /config/ripper.sh
-fi
+# copy runtime files: user versions from /config win over image defaults in /ripper
+for FILE in ripper.sh abcde.conf CDrip.sh; do
+    if [[ -f /config/${FILE} ]]; then
+        echo "Found ${FILE} in /config, using it."
+        cp -f /config/${FILE} ${WORK_DIR}/${FILE}
+    elif [[ -f /ripper/${FILE} ]]; then
+        cp -f /ripper/${FILE} ${WORK_DIR}/${FILE}
+    elif [[ "${FILE}" != "CDrip.sh" ]]; then
+        echo "ERROR: missing /ripper/${FILE} - this is a bug in the image."
+        exit 1
+    fi
+done
 
 # Update abcde OUTPUTDIR if specified in env variables
 if [ -z ${STORAGE_CD+x} ]; then
     echo "STORAGE_CD not set, defaulting to /out/Ripper/CD"
 else
     echo "Custom STORAGE_CD is set, updating abcde.conf with OUTPUTDIR=${STORAGE_CD}"
-    sed -i "/OUTPUTDIR=/c\\OUTPUTDIR=$STORAGE_CD" /ripper/abcde.conf
-fi
-
-# move abcde.conf, if found
-if [[ -f /config/abcde.conf ]]; then
-    echo "Found abcde.conf."
-    cp -f /config/abcde.conf /ripper/abcde.conf
+    sed -i "/OUTPUTDIR=/c\\OUTPUTDIR=$STORAGE_CD" ${WORK_DIR}/abcde.conf
 fi
 
 # Check if custom group is set and create it if it doesn't exist
@@ -72,9 +77,9 @@ else
 fi
 
 # permissions
-chown -R ${FILEUSER}:${FILEGROUP} /config
-chmod -R ${FILEMODE} /config
+chown -R ${FILEUSER}:${FILEGROUP} ${WORK_DIR}
+chmod -R ${FILEMODE} ${WORK_DIR}
 
-chmod +x /config/ripper.sh
+chmod +x ${WORK_DIR}/ripper.sh
 
-bash /config/ripper.sh
+bash ${WORK_DIR}/ripper.sh

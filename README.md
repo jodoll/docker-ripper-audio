@@ -43,7 +43,7 @@ directories. If you created /home/yourusername/config and /home/yourusername/rip
 ```
 docker run -d \
   --name="Ripper" \
-  -v /path/to/config/:/config:rw \
+  -v /path/to/config/:/config:ro \
   -v /path/to/rips/:/out:rw \
   -p port:9090 \
   --device=/dev/sr0:/dev/sr0 \
@@ -88,6 +88,7 @@ Check the device mount points and optional settings before you run the container
 - `PREFIX`: Optional - path prefix for the integrated web ui when commented out or set to /, the web ui will be at the root of the server
 - `USER`: Optional - user name for the integrated web ui (requires PASS to be set) - if not set, the web ui will not require authentication
 - `PASS`: Optional - password for the integrated web ui (requires USER to be set) - if not set, the web ui will not require authentication
+- `LOG_FILE`: Optional - path of the Ripper log file. Default is `/work/Ripper.log`
 
 ### Building and Running with Docker Compose
 
@@ -128,9 +129,11 @@ app_ccextractor = "/usr/local/bin/ccextractor"
 
 ### How do I set ripper to do something else?
 
-_Ripper will place a bash-file ([ripper.sh](https://github.com/rix1337/docker-ripper/blob/main/root/ripper/ripper.sh))
-automatically at /config that is responsible for detecting and ripping disks. You are completely free to modify it on
-your local docker host. No modifications to this main image are required for minor edits to that file._
+_Ripper reads a bash-file ([ripper.sh](https://github.com/rix1337/docker-ripper/blob/main/root/ripper/ripper.sh)) from /config at
+startup (falling back to the version bundled in the image) and runs it from /work. You are completely free to modify it in your
+local config directory. No modifications to this main image are required for minor edits to that file. Mount /config read-only
+if you like - the container only reads from it and never writes to it. Note that /config does not have to be mounted at all;
+changes to your files take effect when the container starts._
 
 _Additionally, you have the option of creating medium-specific override scripts in that same directory location:_
 
