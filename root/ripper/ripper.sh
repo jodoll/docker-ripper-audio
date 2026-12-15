@@ -7,7 +7,6 @@ RIPPER_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 LOGFILE="${LOG_FILE:-${RIPPER_DIR}/Ripper.log}"
 # The log is read back (line offsets, skip summary), so it must exist.
 : >>"${LOGFILE}" 2>/dev/null || true
-CDDB_URL="http://gnudb.gnudb.org/~cddb/cddb.cgi"
 
 # Startup Info
 printf "%s : Starting Ripper. Optical Discs will be detected and ripped within 60 seconds.\n" "$(date "+%d.%m.%Y %T")"
@@ -33,6 +32,17 @@ printf "%s : Starting Ripper. Optical Discs will be detected and ripped within 6
 : "${RIPMODE:=auto}"
 : "${ABCDE_MUSIC_OUTPUTTYPE:=flac}"
 : "${ABCDE_AUDIOBOOK_OUTPUTTYPE:=mp3}"
+# gnudb (CDDB) endpoint for the disc lookups. gnudb's access policy asks
+# for a valid-looking email in the hello string ("hello=user+host+client+
+# version"): user+host form the address, the client/version identify the
+# app. Users set their own email; a value without @ is used as a username
+# paired with the container's hostname. Client/version stay descriptive.
+: "${CDDB_URL:=http://gnudb.gnudb.org/~cddb/cddb.cgi}"
+: "${CDDB_EMAIL:=ripper}"
+email_user="${CDDB_EMAIL%%@*}"
+email_host="${CDDB_EMAIL#*@}"
+[[ "${CDDB_EMAIL}" == "${email_host}" ]] && email_host="$(hostname)"
+CDDB_HELLO="${email_user}+${email_host}+docker-ripper-audio+1"
 
 # Scratchy disc handling: a track whose sectors cannot be read after
 # PASS1_RETRIES attempts at full speed is aborted by cdparanoia and retried
@@ -64,6 +74,9 @@ if [[ "$DEBUG" == true ]]; then
    printf "RIPMODE: %s\n" "$RIPMODE"
    printf "ABCDE_MUSIC_OUTPUTTYPE: %s\n" "$ABCDE_MUSIC_OUTPUTTYPE"
    printf "ABCDE_AUDIOBOOK_OUTPUTTYPE: %s\n" "$ABCDE_AUDIOBOOK_OUTPUTTYPE"
+   printf "CDDB_URL: %s\n" "$CDDB_URL"
+   printf "CDDB_EMAIL: %s\n" "$CDDB_EMAIL"
+   printf "CDDB_HELLO: %s\n" "$CDDB_HELLO"
    printf "PASS1_RETRIES: %s\n" "$PASS1_RETRIES"
    printf "PASS2_SPEED: %s\n" "$PASS2_SPEED"
    printf "PASS2_RETRIES: %s\n" "$PASS2_RETRIES"
@@ -164,7 +177,7 @@ detect_disc_kind() {
    fi
    read -r discid ntracks offsets <<< "${info}"
 
-   query="${CDDB_URL}?cmd=cddb+query+${discid}+${ntracks}+${offsets// /+}&hello=ripper+docker-ripper+docker-ripper+1&proto=6"
+   query="${CDDB_URL}?cmd=cddb+query+${discid}+${ntracks}+${offsets// /+}&hello=${CDDB_HELLO}&proto=6"
    printf "%s : CDDB query: %s\n" "$(date "+%d.%m.%Y %T")" "${query}" >&2
    response=$(curl -sf --max-time 15 "${query}" 2>/dev/null)
    if [[ -z "${response}" ]]; then
@@ -174,19 +187,28 @@ detect_disc_kind() {
    fi
    printf "%s : CDDB response: %s\n" "$(date "+%d.%m.%Y %T")" "${response}" >&2
 
-   # match lines look like: "200 <category> <discid> <title>"
+   # match lines look like: "200 <category> <discid> <artist> / <title>"
    categories=$(echo "${response}" | awk '/^(200|210|211) /{print $2}')
    if echo "${categories}" | grep -q "^spokenword$"; then
       echo "audiobook"
       return
    fi
 
-   # check the title and genre of the first match for audiobook keywords;
-   # gnudb files non-music titles (audiobooks etc.) under DGENRE=Non-Music
+   # the query line already carries the disc title ("... <artist> / <title>"):
+   # when it matches the audiobook keywords no entry fetch is needed
+   match_title=$(echo "${response}" | awk '/^(200|210|211) /{$1=$2=$3=""; sub(/^ */, ""); print; exit}')
+   if [[ "${match_title,,}" =~ (audiobook|unabridged|spoken|hoerbuch|hörbuch|non-music) ]]; then
+      printf "%s : CDDB title: %s\n" "$(date "+%d.%m.%Y %T")" "${match_title}" >&2
+      echo "audiobook"
+      return
+   fi
+
+   # gnudb files non-music titles (audiobooks etc.) under DGENRE=Non-Music:
+   # fetch the entry of the first match and check its title and genre
    match=$(echo "${response}" | awk '/^(200|210|211) /{print $2" "$3; exit}')
    if [[ -n "${match}" ]]; then
       match="${match// /+}"
-      entry=$(curl -sf --max-time 15 "${CDDB_URL}?cmd=cddb+read+${match}&hello=ripper+docker-ripper+docker-ripper+1&proto=6" 2>/dev/null)
+      entry=$(curl -sf --max-time 15 "${CDDB_URL}?cmd=cddb+read+${match}&hello=${CDDB_HELLO}&proto=6" 2>/dev/null)
       title=$(echo "${entry}" | grep -m1 -i "^DTITLE=")
       genre=$(echo "${entry}" | grep -m1 -i "^DGENRE=")
       printf "%s : CDDB title: %s\n" "$(date "+%d.%m.%Y %T")" "${title:-none}" >&2

@@ -101,6 +101,8 @@ Check the device mount points and optional settings before you run the container
 - `PASS2_SPEED`: Optional - drive speed (x) used to retry tracks that failed the full-speed pass. Default is `4`.
 - `PASS2_RETRIES`: Optional - retries for the low-speed pass on music CDs. Default is `20`.
 - `PASS2_RETRIES_AUDIOBOOK`: Optional - retries for the low-speed pass on audiobooks. Default is `5`.
+- `CDDB_URL`: Optional - gnudb (CDDB) endpoint used for the disc lookups (audiobook detection and abcde's metadata). Default is `http://gnudb.gnudb.org/~cddb/cddb.cgi`.
+- `CDDB_EMAIL`: Optional - email address gnudb receives with every lookup (`hello=<user>+<host>+docker-ripper-audio+1`; user and host are split from the address). gnudb's access policy asks for a valid-looking address, so set your own. Without an `@`, the value is used as a username paired with the container hostname. Default is `ripper`.
 
 ### Building and Running with Docker Compose
 

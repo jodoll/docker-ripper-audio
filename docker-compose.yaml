@@ -34,6 +34,8 @@ services:
       - PASS2_SPEED=4 # optional - scratchy disc handling - drive speed (x) used to retry tracks that failed the full-speed pass
       - PASS2_RETRIES=20 # optional - scratchy disc handling - retries for the low-speed pass on music CDs
       - PASS2_RETRIES_AUDIOBOOK=5 # optional - scratchy disc handling - retries for the low-speed pass on audiobooks
+   #    - CDDB_URL=http://gnudb.gnudb.org/~cddb/cddb.cgi # optional - gnudb (CDDB) endpoint for the disc lookups
+   #    - CDDB_EMAIL=you@example.com # optional - email gnudb receives with every lookup (split into user+host for the hello string)
   #    - PREFIX=OPTIONAL_WEB_UI_PATH_PREFIX # optional - path prefix for the integrated web ui when commented out or set to /, the web ui will be at the root of the server
   #    - USER=OPTIONAL_WEB_UI_USERNAME # optional - user name for the integrated web ui (requires PASS to be set) - if not set, the web ui will not require authentication
   #    - PASS=OPTIONAL_WEB_UI_PASSWORD # optional - password for the integrated web ui (requires USER to be set) - if not set, the web ui will not require authentication
