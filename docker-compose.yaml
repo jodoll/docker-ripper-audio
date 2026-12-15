@@ -22,6 +22,18 @@ services:
       - FILEGROUPID=4321 # optional - use along with FILEGROUP to specify group id of created files
       - FILEMODE=g+rw # optional - defines the permissions set on created files
       - RIPMODE=auto # optional - auto/audio/audiobook - auto-detects audiobooks (gnudb) and rips them as mp3, music as flac
+      - ABCDE_MUSIC_OUTPUTTYPE=flac # optional - output type abcde rips music CDs with (-o flag, e.g. flac, mp3, m4a)
+      - ABCDE_AUDIOBOOK_OUTPUTTYPE=mp3 # optional - output type abcde rips audiobooks with (-o flag, e.g. mp3, m4a)
+      # ABCDE_* overrides are appended to abcde.conf; unset values use the abcde.conf defaults
+  #    - ABCDE_ACTIONS=cddb,playlist,read,encode,tag,move,clean # optional - abcde ACTIONS - add getalbumart to embed album art
+  #    - ABCDE_OUTPUTFORMAT=$${OUTPUT}/$${ARTISTFILE}-$${ALBUMFILE}/$${TRACKNUM}.$${TRACKFILE} # optional - file naming for single-artist albums ($$ escapes the $ for compose)
+  #    - ABCDE_VAOUTPUTFORMAT=$${OUTPUT}/Various-$${ALBUMFILE}/$${TRACKNUM}.$${ARTISTFILE}-$${TRACKFILE} # optional - file naming for various-artist albums
+  #    - ABCDE_ONETRACKOUTPUTFORMAT=$${OUTPUT}/$${ARTISTFILE}-$${ALBUMFILE}/$${ALBUMFILE} # optional - file naming for single-track rips
+  #    - ABCDE_VAONETRACKOUTPUTFORMAT=$${OUTPUT}/Various-$${ALBUMFILE}/$${ALBUMFILE} # optional - file naming for various-artist single-track rips
+      - PASS1_RETRIES=10 # optional - scratchy disc handling - full-speed pass retries per track before it is aborted and retried at low speed
+      - PASS2_SPEED=4 # optional - scratchy disc handling - drive speed (x) used to retry tracks that failed the full-speed pass
+      - PASS2_RETRIES=20 # optional - scratchy disc handling - retries for the low-speed pass on music CDs
+      - PASS2_RETRIES_AUDIOBOOK=5 # optional - scratchy disc handling - retries for the low-speed pass on audiobooks
   #    - PREFIX=OPTIONAL_WEB_UI_PATH_PREFIX # optional - path prefix for the integrated web ui when commented out or set to /, the web ui will be at the root of the server
   #    - USER=OPTIONAL_WEB_UI_USERNAME # optional - user name for the integrated web ui (requires PASS to be set) - if not set, the web ui will not require authentication
   #    - PASS=OPTIONAL_WEB_UI_PASSWORD # optional - password for the integrated web ui (requires USER to be set) - if not set, the web ui will not require authentication

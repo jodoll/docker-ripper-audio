@@ -28,6 +28,19 @@ else
     sed -i "/OUTPUTDIR=/c\\OUTPUTDIR=$STORAGE_CD" ${WORK_DIR}/abcde.conf
 fi
 
+# Apply global abcde.conf overrides from ABCDE_* environment variables.
+# Values are appended to the config: abcde sources it as shell, so appended
+# assignments win over the defaults above them. %q quoting keeps $, spaces
+# and quotes literal (e.g. the ${...} placeholders in the output formats).
+for KEY in ACTIONS OUTPUTFORMAT VAOUTPUTFORMAT ONETRACKOUTPUTFORMAT VAONETRACKOUTPUTFORMAT; do
+    ENV_KEY="ABCDE_${KEY}"
+    VALUE="${!ENV_KEY}"
+    if [ -n "${VALUE}" ]; then
+        printf '%s=%q\n' "${KEY}" "${VALUE}" >> ${WORK_DIR}/abcde.conf
+        echo "Custom ${ENV_KEY} is set, appended ${KEY} to abcde.conf"
+    fi
+done
+
 # Check if custom group is set and create it if it doesn't exist
 if [ -z ${FILEGROUP+x} ]; then
     echo "Custom group not set, defaulting to users"

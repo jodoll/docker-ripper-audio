@@ -26,15 +26,17 @@ printf "%s : Starting Ripper. Optical Discs will be detected and ripped within 6
 : "${FILEGROUP:=users}"
 : "${FILEMODE:=g+rw}"
 : "${RIPMODE:=auto}"
+: "${ABCDE_MUSIC_OUTPUTTYPE:=flac}"
+: "${ABCDE_AUDIOBOOK_OUTPUTTYPE:=mp3}"
 
 # Scratchy disc handling: a track whose sectors cannot be read after
 # PASS1_RETRIES attempts at full speed is aborted by cdparanoia and retried
 # alone at PASS2_SPEED x with more retries (fewer for audiobooks). Sectors
 # that fail even then are skipped (zero filled) and reported in a summary.
-PASS1_RETRIES=10
-PASS2_SPEED=4
-PASS2_RETRIES=20
-PASS2_RETRIES_AUDIOBOOK=5
+: "${PASS1_RETRIES:=10}"
+: "${PASS2_SPEED:=4}"
+: "${PASS2_RETRIES:=20}"
+: "${PASS2_RETRIES_AUDIOBOOK:=5}"
 # Print the values of configuration options if DEBUG is enabled
 if [[ "$DEBUG" == true ]]; then
    printf "SEPARATERAWFINISH: %s\n" "$SEPARATERAWFINISH"
@@ -55,11 +57,18 @@ if [[ "$DEBUG" == true ]]; then
    printf "FILEGROUP: %s\n" "$FILEGROUP"
    printf "FILEMODE: %s\n" "$FILEMODE"
    printf "RIPMODE: %s\n" "$RIPMODE"
+   printf "ABCDE_MUSIC_OUTPUTTYPE: %s\n" "$ABCDE_MUSIC_OUTPUTTYPE"
+   printf "ABCDE_AUDIOBOOK_OUTPUTTYPE: %s\n" "$ABCDE_AUDIOBOOK_OUTPUTTYPE"
+   printf "PASS1_RETRIES: %s\n" "$PASS1_RETRIES"
+   printf "PASS2_SPEED: %s\n" "$PASS2_SPEED"
+   printf "PASS2_RETRIES: %s\n" "$PASS2_RETRIES"
+   printf "PASS2_RETRIES_AUDIOBOOK: %s\n" "$PASS2_RETRIES_AUDIOBOOK"
 fi
 
 JUST_MADE_ISO=false
 BAD_RESPONSE=0
 DISC_TYPE=""
+OUTPUT_FORMAT=""
 # Define the drive types and patterns to match against the output of makemkvcon
 declare -A DRIVE_TYPE_PATTERNS=(
    [empty]='No disc is inserted'
@@ -228,21 +237,21 @@ handle_cd_disc() {
    local disc_info="$1"
    debug_log "Handling CD disc."
 
-   local kind output_format pass2_retries
+   local kind pass2_retries
    kind=$(detect_disc_kind)
    case "${kind}" in
       audiobook)
-         output_format="mp3"
+         OUTPUT_FORMAT="${ABCDE_AUDIOBOOK_OUTPUTTYPE}"
          pass2_retries="${PASS2_RETRIES_AUDIOBOOK}"
-         printf "%s : CD detected: Audiobook, saving as MP3\n" "$(date "+%d.%m.%Y %T")"
+         printf "%s : CD detected: Audiobook, saving as ${OUTPUT_FORMAT}\n" "$(date "+%d.%m.%Y %T")"
          ;;
       *)
-         output_format="flac"
+         OUTPUT_FORMAT="${ABCDE_MUSIC_OUTPUTTYPE}"
          pass2_retries="${PASS2_RETRIES}"
-         printf "%s : CD detected: Music, saving as FLAC\n" "$(date "+%d.%m.%Y %T")"
+         printf "%s : CD detected: Music, saving as ${OUTPUT_FORMAT}\n" "$(date "+%d.%m.%Y %T")"
          ;;
    esac
-   debug_log "Disc kind: ${kind}, output format: ${output_format}"
+   debug_log "Disc kind: ${kind}, output format: ${OUTPUT_FORMAT}"
 
    local alt_rip="${RIPPER_DIR}/CDrip.sh"
    if [[ -f $alt_rip && -x $alt_rip ]]; then

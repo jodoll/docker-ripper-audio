@@ -90,6 +90,17 @@ Check the device mount points and optional settings before you run the container
 - `PASS`: Optional - password for the integrated web ui (requires USER to be set) - if not set, the web ui will not require authentication
 - `LOG_FILE`: Optional - path of the Ripper log file. Default is `/work/Ripper.log`
 - `RIPMODE`: Optional - `auto`, `audio` or `audiobook`. With `auto`, audiobooks are detected via the gnudb category/title and ripped as MP3, music CDs are ripped as FLAC. Falls back to `audio` if the lookup fails. Default is `auto`.
+- `ABCDE_MUSIC_OUTPUTTYPE`: Optional - the output type abcde rips music CDs with (`abcde -o`). Default is `flac`.
+- `ABCDE_AUDIOBOOK_OUTPUTTYPE`: Optional - the output type abcde rips audiobooks with (`abcde -o`). Default is `mp3`.
+- `ABCDE_ACTIONS`: Optional - overrides `ACTIONS` in abcde.conf, e.g. add `getalbumart` to embed album art. If unset, abcde.conf defaults apply.
+- `ABCDE_OUTPUTFORMAT`: Optional - overrides `OUTPUTFORMAT` in abcde.conf (file naming for single-artist albums). In docker-compose, escape `$` as `$$` so the `${...}` placeholders survive interpolation.
+- `ABCDE_VAOUTPUTFORMAT`: Optional - overrides `VAOUTPUTFORMAT` in abcde.conf (file naming for various-artist albums).
+- `ABCDE_ONETRACKOUTPUTFORMAT`: Optional - overrides `ONETRACKOUTPUTFORMAT` in abcde.conf (single-track rips).
+- `ABCDE_VAONETRACKOUTPUTFORMAT`: Optional - overrides `VAONETRACKOUTPUTFORMAT` in abcde.conf (various-artist single-track rips).
+- `PASS1_RETRIES`: Optional - full-speed pass retries per track before it is aborted and retried at low speed. Default is `10`.
+- `PASS2_SPEED`: Optional - drive speed (x) used to retry tracks that failed the full-speed pass. Default is `4`.
+- `PASS2_RETRIES`: Optional - retries for the low-speed pass on music CDs. Default is `20`.
+- `PASS2_RETRIES_AUDIOBOOK`: Optional - retries for the low-speed pass on audiobooks. Default is `5`.
 
 ### Building and Running with Docker Compose
 
@@ -151,7 +162,8 @@ _Tracks are ripped at full speed; if a track cannot be read after 10 retries
 without progress, it is aborted and retried alone at 4x speed with more
 retries (20 for music, 5 for audiobooks). Sectors that fail even then are
 skipped and summarized in the log at the end of the rip, so you know which
-tracks need another look._
+tracks need another look. The ladder is tunable via `PASS1_RETRIES`,
+`PASS2_SPEED`, `PASS2_RETRIES` and `PASS2_RETRIES_AUDIOBOOK`._
 
 ### How do I rip from multiple drives simultaneously?
 
@@ -161,7 +173,13 @@ Users have however been able to achieve this by running multiple containers of t
 
 ### How do I customize the audio ripping output?
 
-_You need to edit /config/abcde.conf_
+_You need to edit /config/abcde.conf. Common settings can also be overridden
+via environment variables without a config mount: `ABCDE_ACTIONS` and the file
+naming variables `ABCDE_OUTPUTFORMAT`, `ABCDE_VAOUTPUTFORMAT`,
+`ABCDE_ONETRACKOUTPUTFORMAT` and `ABCDE_VAONETRACKOUTPUTFORMAT` are appended
+to abcde.conf at container start and thus win over both the defaults and a
+mounted /config/abcde.conf. In docker-compose, escape `$` as `$$` so the
+abcde `${...}` placeholders survive interpolation._
 
 ### The docker keeps locking up and/or crashing and/or stops reading from the drive
 
