@@ -145,6 +145,14 @@ Audio CD | `CDrip.sh` | Overrides audio CD ripping commands in `ripper.sh` with 
 _Note that these optional scripts must be of the specified name, have executable permissions set, and be in the same
 directory as `ripper.sh` to be executed._
 
+### How are scratched discs handled?
+
+_Tracks are ripped at full speed; if a track cannot be read after 10 retries
+without progress, it is aborted and retried alone at 4x speed with more
+retries (20 for music, 5 for audiobooks). Sectors that fail even then are
+skipped and summarized in the log at the end of the rip, so you know which
+tracks need another look._
+
 ### How do I rip from multiple drives simultaneously?
 
 **This is unsupported!**

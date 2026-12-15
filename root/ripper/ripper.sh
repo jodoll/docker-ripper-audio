@@ -26,6 +26,15 @@ printf "%s : Starting Ripper. Optical Discs will be detected and ripped within 6
 : "${FILEGROUP:=users}"
 : "${FILEMODE:=g+rw}"
 : "${RIPMODE:=auto}"
+
+# Scratchy disc handling: a track whose sectors cannot be read after
+# PASS1_RETRIES attempts at full speed is aborted by cdparanoia and retried
+# alone at PASS2_SPEED x with more retries (fewer for audiobooks). Sectors
+# that fail even then are skipped (zero filled) and reported in a summary.
+PASS1_RETRIES=10
+PASS2_SPEED=4
+PASS2_RETRIES=20
+PASS2_RETRIES_AUDIOBOOK=5
 # Print the values of configuration options if DEBUG is enabled
 if [[ "$DEBUG" == true ]]; then
    printf "SEPARATERAWFINISH: %s\n" "$SEPARATERAWFINISH"
@@ -169,31 +178,140 @@ detect_disc_kind() {
    echo "audio"
 }
 
+# Rip the given tracks with the given pass conf (reader speed/retry
+# behavior). $2 is an optional track list; empty means the disc.
+# abcde must not eject the disc: ripper ejects after the whole ladder.
+rip_tracks() {
+   /usr/bin/abcde -d "${DRIVE}" -c "${RIPPER_DIR}/abcde.conf" -c "$1" -N -l -o "${OUTPUT_FORMAT}" ${2:+$2} >>"${LOGFILE}" 2>&1
+}
+
+# Print the track number of the first failed read logged after line $1.
+# abcde lists such failures at the end of a run as "readtrack-N: ...".
+parse_failed_track() {
+   tail -n "+$(( $1 + 1 ))" "${LOGFILE}" 2>/dev/null \
+      | grep -oE "read(track|encodetrack)-[0-9]+:" | head -n 1 | grep -oE "[0-9]+"
+}
+
+# Echo "track sector" pairs for skipped sectors logged between lines $1 and $2.
+# Tracks are taken from the last "Grabbing track N" line before the skip event.
+collect_skips() {
+   local line track="" count=$(( $2 > $1 ? $2 - $1 : 0 ))
+   tail -n "+$(( $1 + 1 ))" "${LOGFILE}" 2>/dev/null | head -n "${count}" | while read -r line; do
+      if [[ "${line}" == "Grabbing track "* ]]; then
+         track="${line#Grabbing track }"
+         track="${track%%:*}"
+         track="${track%%...}"
+      elif [[ "${line}" == "##: "*"[skip] @ "* ]]; then
+         echo "${track} ${line##*@ }"
+      fi
+   done
+}
+
+# Report the skipped sectors of the final rip, grouped per track.
+summarize_skips() {
+   [[ -z "${SKIP_EVENTS//[$' \n']/}" ]] && return 0
+   local track sector line
+   local -A by_track
+   while read -r track sector; do
+      [[ -z "${sector}" ]] && continue
+      by_track[${track}]="${by_track[${track}]:+${by_track[${track}]} }${sector}"
+   done <<<"${SKIP_EVENTS}"
+   printf "%s : WARNING: This rip contains skipped (unreadable) sectors:\n" "$(date "+%d.%m.%Y %T")"
+   for track in $(echo "${!by_track[@]}" | tr ' ' '\n' | sort -n); do
+      line="Track ${track:-unknown}: skipped sector(s) at:${by_track[${track}]// /, }"
+      printf "%s : %s\n" "$(date "+%d.%m.%Y %T")" "${line}"
+      echo "${line}" >>"${LOGFILE}"
+   done
+}
+
 handle_cd_disc() {
    local disc_info="$1"
    debug_log "Handling CD disc."
-   local kind output_format
+
+   local kind output_format pass2_retries
    kind=$(detect_disc_kind)
    case "${kind}" in
       audiobook)
          output_format="mp3"
+         pass2_retries="${PASS2_RETRIES_AUDIOBOOK}"
          printf "%s : CD detected: Audiobook, saving as MP3\n" "$(date "+%d.%m.%Y %T")"
          ;;
       *)
          output_format="flac"
+         pass2_retries="${PASS2_RETRIES}"
          printf "%s : CD detected: Music, saving as FLAC\n" "$(date "+%d.%m.%Y %T")"
          ;;
    esac
    debug_log "Disc kind: ${kind}, output format: ${output_format}"
+
    local alt_rip="${RIPPER_DIR}/CDrip.sh"
    if [[ -f $alt_rip && -x $alt_rip ]]; then
       printf "%s : CD detected: Executing %s\n" "$(date "+%d.%m.%Y %T")" "$alt_rip"
       debug_log "Executing alternative CD rip script."
       $alt_rip "$DRIVE" "$STORAGE_CD" "$LOGFILE"
-   else
-      debug_log "Saving CD as ${output_format}."
-      /usr/bin/abcde -d "$DRIVE" -c "${RIPPER_DIR}/abcde.conf" -N -x -l -o "${output_format}" >>"$LOGFILE" 2>&1
+      return
    fi
+
+   # Pass confs override the reader behavior from abcde.conf. abcde stops
+   # reading at the first track it cannot read, so failed tracks are
+   # retried alone at low speed, then the remaining tracks are read at
+   # full speed again.
+   local pass1_conf="${RIPPER_DIR}/ripper-pass1.conf"
+   local pass2_conf="${RIPPER_DIR}/ripper-pass2.conf"
+   cat >"${pass1_conf}" <<EOF
+CDPARANOIAOPTS="--never-skip=${PASS1_RETRIES} --abort-on-skip --stderr-progress"
+EJECTCD=n
+EOF
+   cat >"${pass2_conf}" <<EOF
+CDPARANOIAOPTS="--never-skip=${pass2_retries} --stderr-progress"
+EJECTCD=n
+EOF
+
+   local info discid ntracks offsets
+   info=$(cd-discid "${DRIVE}" 2>/dev/null)
+   if [[ -z "${info}" ]]; then
+      printf "%s : ERROR: could not read the disc TOC, not ripping.\n" "$(date "+%d.%m.%Y %T")"
+      return
+   fi
+   read -r discid ntracks offsets <<<"${info}"
+
+   local trackqueue remaining start_line skip_start failed seen t
+   SKIP_EVENTS=""
+   trackqueue=$(seq 1 "${ntracks}" | tr '\n' ' ')
+   trackqueue="${trackqueue% }"
+
+   while [[ -n "${trackqueue}" ]]; do
+      printf "%s : Ripping track(s): %s\n" "$(date "+%d.%m.%Y %T")" "${trackqueue// /, }"
+      start_line=$(wc -l <"${LOGFILE}")
+      rip_tracks "${pass1_conf}" "${trackqueue}"
+      failed=$(parse_failed_track "${start_line}")
+
+      # no failures or an untrackable failure: the queue is done
+      if [[ -z "${failed}" ]] || [[ ! " ${trackqueue} " =~ " ${failed} " ]]; then
+         break
+      fi
+
+      printf "%s : Track %s could not be read, retrying at %sx speed\n" "$(date "+%d.%m.%Y %T")" "${failed}" "${PASS2_SPEED}"
+      skip_start=$(wc -l <"${LOGFILE}")
+      rip_tracks "${pass2_conf}" "${failed}"
+      SKIP_EVENTS="${SKIP_EVENTS}
+$(collect_skips "${skip_start}" "$(wc -l <"${LOGFILE}")")"
+      if [[ -n "$(parse_failed_track "${skip_start}")" ]]; then
+         printf "%s : ERROR: Track %s is unreadable even at %sx speed, giving up on it.\n" "$(date "+%d.%m.%Y %T")" "${failed}" "${PASS2_SPEED}"
+      fi
+
+      # continue with the tracks after the failed one
+      remaining=""
+      seen=0
+      for t in ${trackqueue}; do
+         [[ "${seen}" = 1 ]] && remaining="${remaining} ${t}"
+         [[ "${t}" = "${failed}" ]] && seen=1
+      done
+      trackqueue="${remaining# }"
+   done
+
+   summarize_skips
+
    printf "%s : Completed CD rip.\n" "$(date "+%d.%m.%Y %T")"
    debug_log "Completed CD rip."
    chown -R "$FILEUSER":"$FILEGROUP" "$STORAGE_CD" && chmod -R "$FILEMODE" "$STORAGE_CD"
