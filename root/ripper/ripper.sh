@@ -2,6 +2,8 @@
 
 RIPPER_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 LOGFILE="${LOG_FILE:-${RIPPER_DIR}/Ripper.log}"
+# The log is read back (line offsets, skip summary), so it must exist.
+: >>"${LOGFILE}" 2>/dev/null || true
 CDDB_URL="http://gnudb.gnudb.org/~cddb/cddb.cgi"
 
 # Startup Info
@@ -291,7 +293,7 @@ EOF
 
    while [[ -n "${trackqueue}" ]]; do
       printf "%s : Ripping track(s): %s\n" "$(date "+%d.%m.%Y %T")" "${trackqueue// /, }"
-      start_line=$(wc -l <"${LOGFILE}")
+      start_line=$(wc -l 2>/dev/null <"${LOGFILE}" || echo 0)
       rip_tracks "${pass1_conf}" "${trackqueue}"
       failed=$(parse_failed_track "${start_line}")
 
@@ -301,10 +303,10 @@ EOF
       fi
 
       printf "%s : Track %s could not be read, retrying at %sx speed\n" "$(date "+%d.%m.%Y %T")" "${failed}" "${PASS2_SPEED}"
-      skip_start=$(wc -l <"${LOGFILE}")
+      skip_start=$(wc -l 2>/dev/null <"${LOGFILE}" || echo 0)
       rip_tracks "${pass2_conf}" "${failed}"
       SKIP_EVENTS="${SKIP_EVENTS}
-$(collect_skips "${skip_start}" "$(wc -l <"${LOGFILE}")")"
+$(collect_skips "${skip_start}" "$(wc -l 2>/dev/null <"${LOGFILE}" || echo 0)")"
       if [[ -n "$(parse_failed_track "${skip_start}")" ]]; then
          printf "%s : ERROR: Track %s is unreadable even at %sx speed, giving up on it.\n" "$(date "+%d.%m.%Y %T")" "${failed}" "${PASS2_SPEED}"
       fi
