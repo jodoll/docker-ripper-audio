@@ -1,5 +1,8 @@
 #!/bin/bash
 
+# UTF-8 locale so case conversion handles umlauts (e.g. HÖRBUCH -> hörbuch)
+export LC_ALL=C.UTF-8
+
 RIPPER_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 LOGFILE="${LOG_FILE:-${RIPPER_DIR}/Ripper.log}"
 # The log is read back (line offsets, skip summary), so it must exist.
@@ -152,7 +155,7 @@ detect_disc_kind() {
          ;;
    esac
 
-   local info discid ntracks offsets query response categories match title
+   local info discid ntracks offsets query response categories match title genre entry
    info=$(cd-discid "${DRIVE}" 2>/dev/null)
    if [[ -z "${info}" ]]; then
       printf "%s : CDDB lookup: cd-discid failed, assuming audio.\n" "$(date "+%d.%m.%Y %T")" >&2
@@ -178,14 +181,20 @@ detect_disc_kind() {
       return
    fi
 
-   # check the title of the first match for audiobook keywords
+   # check the title and genre of the first match for audiobook keywords;
+   # gnudb files non-music titles (audiobooks etc.) under DGENRE=Non-Music
    match=$(echo "${response}" | awk '/^(200|210|211) /{print $2" "$3; exit}')
    if [[ -n "${match}" ]]; then
       match="${match// /+}"
-      title=$(curl -sf --max-time 15 "${CDDB_URL}?cmd=cddb+read+${match}&hello=ripper+docker-ripper+docker-ripper+1&proto=6" 2>/dev/null | grep -m1 -i "^DTITLE=")
+      entry=$(curl -sf --max-time 15 "${CDDB_URL}?cmd=cddb+read+${match}&hello=ripper+docker-ripper+docker-ripper+1&proto=6" 2>/dev/null)
+      title=$(echo "${entry}" | grep -m1 -i "^DTITLE=")
+      genre=$(echo "${entry}" | grep -m1 -i "^DGENRE=")
       printf "%s : CDDB title: %s\n" "$(date "+%d.%m.%Y %T")" "${title:-none}" >&2
+      printf "%s : CDDB genre: %s\n" "$(date "+%d.%m.%Y %T")" "${genre:-none}" >&2
       title="${title,,}"
-      if [[ "${title}" =~ (audiobook|unabridged|spoken|hoerbuch|hörbuch) ]]; then
+      genre="${genre,,}"
+      if [[ "${title}" =~ (audiobook|unabridged|spoken|hoerbuch|hörbuch|non-music) ]] \
+         || [[ "${genre}" =~ (audiobook|unabridged|spoken|hoerbuch|hörbuch|non-music) ]]; then
          echo "audiobook"
          return
       fi
@@ -253,7 +262,9 @@ handle_cd_disc() {
          printf "%s : CD detected: Audiobook, saving as ${OUTPUT_FORMAT}\n" "$(date "+%d.%m.%Y %T")"
          ;;
       *)
-         OUTPUT_FORMAT="${ABCDE_MUSIC_OUTPUTTYPE}"
+         # the audio classification is also the fallback for discs the
+         # lookup could not pin down, which may be audiobooks: rip both
+         OUTPUT_FORMAT="${ABCDE_MUSIC_OUTPUTTYPE},${ABCDE_AUDIOBOOK_OUTPUTTYPE}"
          pass2_retries="${PASS2_RETRIES}"
          printf "%s : CD detected: Music, saving as ${OUTPUT_FORMAT}\n" "$(date "+%d.%m.%Y %T")"
          ;;
