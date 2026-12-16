@@ -12,7 +12,7 @@ This container will detect audio disks and rip them automatically.
 
 Disc Type | Output | Tools used
 ---|---|---
-Audio-CD | MP3 FLAC | abcde (lame and flac), ddrescue
+Audio-CD | MP3 FLAC | abcde (lame and flac)
 
 ### Prerequistites
 
@@ -29,51 +29,17 @@ lsscsi -g
 ```
 
 In this example, /dev/sr0 and /dev/sg0 are the two files that refer to a single optical drive. These names will be
-needed for the docker run command.  
+needed to configure the container.  
 ![lsscsi -g](https://raw.githubusercontent.com/rix1337/docker-ripper/main/.github/screenshots/lsscsi.png)
-
-Screenshot of Docker run command with the example provided  
-![docker run](https://raw.githubusercontent.com/rix1337/docker-ripper/main/.github/screenshots/dockerrun.png)
-
-## Docker run
-
-In the command below, the paths refer to the output from your lsscsi-g command, along with your config and rips
-directories. If you created /home/yourusername/config and /home/yourusername/rips then those are your paths.
-
-```
-docker run -d \
-  --name="Ripper" \
-  -v /path/to/config/:/config:ro \
-  -v /path/to/rips/:/out:rw \
-  -p port:9090 \
-  --device=/dev/sr0:/dev/sr0 \
-  --device=/dev/sg0:/dev/sg0 \
-  rix1337/docker-ripper:manual-latest
-  ```
-
-Some systems are not able to pass through optical drives without this flag
-```
---privileged
-```
-
-#### Configuring the web UI for logs
-
-Add these optional parameters when running the container
-```
-  -e OPTIONAL_WEB_UI_PATH_PREFIX=/ripper-ui \ 
-  -e OPTIONAL_WEB_UI_USERNAME=myusername \ 
-  -e OPTIONAL_WEB_UI_PASSWORD=strongpassword \
-  -e DEBUGTOWEB=true \
-```
-
-`OPTIONAL_WEB_UI_USERNAME ` and `OPTIONAL_WEB_UI_PASSWORD ` both need to be set to enable http basic auth for the web UI.
-`OPTIONAL_WEB_UI_PATH_PREFIX ` can be used to set a path prefix (e.g. `/ripper-ui`). This is useful when you are running multiple services at one domain.
 
 ## Docker compose
 
 Check the device mount points and optional settings before you run the container.
 
 `docker-compose up -d`
+
+Some systems are not able to pass through optical drives without privileged mode. Uncomment `privileged: true` in
+`docker-compose.yaml` if your drive does not show up in the container.
 
 ### Environment Variables
 
@@ -82,12 +48,13 @@ Check the device mount points and optional settings before you run the container
 - `DRIVE`: Optional - The device file for the optical drive (e.g., `/dev/sr0`). Default is `/dev/sr0`.
 - `BAD_THRESHOLD`: Optional - The number of allowed consecutive bad read attempts before failing. Default is `5`.
 - `DEBUG`: Optional - Enables verbose logging when set to `true`. Default is `false`.
-- `DEBUGTOWEB`: Optional - If `true`, debug logs are published to the web UI. Default is `false`.
 - `SEPARATERAWFINISH`: Optional - When `true`, separates raw and final rips into different directories. Default is `false`.
 - `TIMESTAMPPREFIX`: Optional - If `true`, prefixes output folders with a timestamp for organization. Default is `false`.
-- `PREFIX`: Optional - path prefix for the integrated web ui when commented out or set to /, the web ui will be at the root of the server
-- `USER`: Optional - user name for the integrated web ui (requires PASS to be set) - if not set, the web ui will not require authentication
-- `PASS`: Optional - password for the integrated web ui (requires USER to be set) - if not set, the web ui will not require authentication
+- `FILEUSER`: Optional - user name that owns the created files. If the user does not exist, it is created (with `FILEUSERID` as its id). Default is `nobody`.
+- `FILEUSERID`: Optional - user id used when creating `FILEUSER`. Default is `321`.
+- `FILEGROUP`: Optional - group name for the created files. If the group does not exist, it is created (with `FILEGROUPID` as its id). Default is `users`.
+- `FILEGROUPID`: Optional - group id used when creating `FILEGROUP`. Default is `4321`.
+- `FILEMODE`: Optional - permissions set on created files (e.g. `g+rw`). Default is `g+rw`.
 - `LOG_FILE`: Optional - path of the Ripper log file. Default is `/work/Ripper.log`
 - `RIPMODE`: Optional - `auto`, `audio` or `audiobook`. With `auto`, audiobooks are detected via MusicBrainz release types (closed vocabulary, e.g. `Audiobook`, `Audio drama`) first and gnudb category/title/genre second, then ripped as MP3; music CDs and discs neither lookup can classify (the fallback) are ripped as FLAC and MP3. Default is `auto`.
 - `MB_CACHE_DIR`: Optional - directory for the MusicBrainz lookup responses, one JSON file per disc id. Successful lookups are cached and reused, so re-inserting a disc does not query MusicBrainz again; the cached response also provides the tagging metadata (abcde's local CDDB cache is seeded from it, so a MusicBrainz-identified disc is named and tagged offline on every rip). Set it to a path under the output tree to inspect and prune it alongside the media; use a dot-directory there so library scanners ignore it. The default lives under `$HOME` and survives container restarts (it is recreated on image upgrades). Default is `$HOME/.cache/docker-ripper/mb`. Both MusicBrainz requests (the disc lookup and the Cover Art Archive cover) retry a busy server (503) with an exponential backoff of 5/15/45/135 s before falling back as usual.
@@ -104,6 +71,8 @@ Check the device mount points and optional settings before you run the container
 - `PASS2_RETRIES_AUDIOBOOK`: Optional - retries for the low-speed pass on audiobooks. Default is `5`.
 - `CDDB_URL`: Optional - gnudb (CDDB) endpoint used for the disc lookups (audiobook detection and abcde's metadata for discs MusicBrainz does not know). Default is `http://gnudb.gnudb.org/~cddb/cddb.cgi`.
 - `CDDB_EMAIL`: Optional - email address gnudb receives with every lookup (`hello=<user>+<host>+docker-ripper-audio+1`; user and host are split from the address). gnudb's access policy asks for a valid-looking address, so set your own. Without an `@`, the value is used as a username paired with the container hostname. Also used as abcde's `HELLOINFO` for its own lookups. Default is `ripper`.
+- `POVER_APP_TOKEN`: Optional - supply along with `POVER_USER_KEY` to enable Pushover notifications upon disc rip completion.
+- `POVER_USER_KEY`: Optional - supply along with `POVER_APP_TOKEN` to enable Pushover notifications upon disc rip completion.
 
 ### Building and Running with Docker Compose
 
@@ -124,7 +93,7 @@ If you prefer to build the Docker image manually without Docker Compose, you can
 
 To build the "latest" image using docker build:
 
-```docker build -f latest/Dockerfile -t jodoll/docker-ripper-audio:latest .```
+```docker build -f audio/Dockerfile -t jodoll/docker-ripper-audio:latest .```
 
 This command performs the same operation as the docker-compose build but requires manual input of build context and parameters.
 
@@ -133,14 +102,6 @@ Remember to periodically pull the latest changes from the git repository to keep
 
 
 # FAQ
-
-### There is an error regarding 'ccextractor'
-
-Add the following line to settings.conf
-
-```
-app_ccextractor = "/usr/local/bin/ccextractor" 
-```
 
 ### How do I set ripper to do something else?
 

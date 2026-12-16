@@ -8,12 +8,10 @@ RUN apt-get update \
     setcd \
     abcde \
     cd-discid \
-    ccextractor \
     curl \
     eject \
     eyed3 \
     flac \
-    gddrescue \
     glyrc \
     id3 \
     id3v2 \

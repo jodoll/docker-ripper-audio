@@ -15,13 +15,12 @@ services:
       - DRIVE=/dev/sr0 # optional - path to the optical drive - should be to the mounted /dev/sr0 device
       - TIMESTAMPPREFIX=false # optional - true/false - prefix the output folder with a timestamp
       - DEBUG=false # optional - true/false - enable debug logging
-      - DEBUGTOWEB=false # optional - true/false - enable debug logging to the web ui
       - FILEUSER=nobody # optional - defines the user ownership of created files
       - FILEUSERID=321 # optional - use along with FILEUSER to specify user id of created files
       - FILEGROUP=users # optional - defines the group ownership of created files
       - FILEGROUPID=4321 # optional - use along with FILEGROUP to specify group id of created files
       - FILEMODE=g+rw # optional - defines the permissions set on created files
-      - RIPMODE=auto # optional - auto/audio/audiobook - auto-detects audiobooks (gnudb) and rips them as mp3, music as flac
+      - RIPMODE=auto # optional - auto/audio/audiobook - with auto, audiobooks are detected via MusicBrainz release types first and gnudb second, then ripped as MP3; music CDs and unclassifiable discs are ripped as FLAC and MP3
       - ABCDE_MUSIC_OUTPUTTYPE=flac # optional - output type abcde rips music CDs with (-o flag, e.g. flac, mp3, m4a)
       - ABCDE_AUDIOBOOK_OUTPUTTYPE=mp3 # optional - output type abcde rips audiobooks with (-o flag, e.g. mp3, m4a)
       # ABCDE_* overrides are appended to abcde.conf; unset values use the abcde.conf defaults
@@ -36,9 +35,6 @@ services:
       - PASS2_RETRIES_AUDIOBOOK=5 # optional - scratchy disc handling - retries for the low-speed pass on audiobooks
    #    - CDDB_URL=http://gnudb.gnudb.org/~cddb/cddb.cgi # optional - gnudb (CDDB) endpoint for the disc lookups
    #    - CDDB_EMAIL=you@example.com # optional - email gnudb receives with every lookup (also used by abcde; split into user+host for the hello string)
-  #    - PREFIX=OPTIONAL_WEB_UI_PATH_PREFIX # optional - path prefix for the integrated web ui when commented out or set to /, the web ui will be at the root of the server
-  #    - USER=OPTIONAL_WEB_UI_USERNAME # optional - user name for the integrated web ui (requires PASS to be set) - if not set, the web ui will not require authentication
-  #    - PASS=OPTIONAL_WEB_UI_PASSWORD # optional - password for the integrated web ui (requires USER to be set) - if not set, the web ui will not require authentication
   #   - POVER_APP_TOKEN=OPTIONAL_APP_TOKEN # optional - supply along with POVER_USER_KEY to enable pushover notifications upon disc rip completion
   #   - POVER_USER_KEY=OPTIONAL_USER_KEY # optional - supply along with POVER_APP_TOKEN to enable pushover notifications upon disc rip completion
     #privileged: true

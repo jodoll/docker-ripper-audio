@@ -13,19 +13,12 @@ printf "%s : Starting Ripper. Optical Discs will be detected and ripped within 6
 
 # Set default values for configuration options if not already set
 : "${EJECTENABLED:=true}"
-: "${JUSTMAKEISO:=false}"
 : "${STORAGE_CD:=/out/Ripper/CD}"
-: "${STORAGE_DATA:=/out/Ripper/DATA}"
-: "${STORAGE_DVD:=/out/Ripper/DVD}"
-: "${STORAGE_BD:=/out/Ripper/BluRay}"
 : "${DRIVE:=/dev/sr0}"
 : "${BAD_THRESHOLD:=5}"
 : "${DEBUG:=false}"
-: "${DEBUGTOWEB:=false}"
 : "${SEPARATERAWFINISH:=false}"
-: "${ALSOMAKEISO:=false}"
 : "${TIMESTAMPPREFIX:=false}"
-: "${MINIMUMLENGTH:=600}"
 : "${FILEUSER:=nobody}"
 : "${FILEGROUP:=users}"
 : "${FILEMODE:=g+rw}"
@@ -65,17 +58,10 @@ if [[ "$DEBUG" == true ]]; then
    printf "SEPARATERAWFINISH: %s\n" "$SEPARATERAWFINISH"
    printf "EJECTENABLED: %s\n" "$EJECTENABLED"
    printf "TIMESTAMPPREFIX: %s\n" "$TIMESTAMPPREFIX"
-   printf "JUSTMAKEISO: %s\n" "$JUSTMAKEISO"
-   printf "ALSOMAKEISO: %s\n" "$ALSOMAKEISO"
    printf "STORAGE_CD: %s\n" "$STORAGE_CD"
-   printf "STORAGE_DATA: %s\n" "$STORAGE_DATA"
-   printf "STORAGE_DVD: %s\n" "$STORAGE_DVD"
-   printf "STORAGE_BD: %s\n" "$STORAGE_BD"
    printf "DRIVE: %s\n" "$DRIVE"
    printf "BAD_THRESHOLD: %s\n" "$BAD_THRESHOLD"
    printf "DEBUG: %s\n" "$DEBUG"
-   printf "DEBUGTOWEB: %s\n" "$DEBUGTOWEB"
-   printf "MINIMUMLENGTH: %s\n" "$MINIMUMLENGTH"
    printf "FILEUSER: %s\n" "$FILEUSER"
    printf "FILEGROUP: %s\n" "$FILEGROUP"
    printf "FILEMODE: %s\n" "$FILEMODE"
@@ -92,11 +78,10 @@ if [[ "$DEBUG" == true ]]; then
    printf "PASS2_RETRIES_AUDIOBOOK: %s\n" "$PASS2_RETRIES_AUDIOBOOK"
 fi
 
-JUST_MADE_ISO=false
 BAD_RESPONSE=0
 DISC_TYPE=""
 OUTPUT_FORMAT=""
-# Define the drive types and patterns to match against the output of makemkvcon
+# Define the drive types and patterns to match against the output of setcd -i
 declare -A DRIVE_TYPE_PATTERNS=(
    [empty]='No disc is inserted'
    [open]='CD tray is open'
@@ -107,9 +92,6 @@ declare -A DRIVE_TYPE_PATTERNS=(
 debug_log() {
    if [[ "$DEBUG" == true ]]; then
       printf "[DEBUG] %s: %s\n" "$(date "+%d.%m.%Y %T")" "$1"
-   fi
-   if [[ "$DEBUGTOWEB" == true ]]; then
-      echo "$(date "+%d.%m.%Y %T"): $1" >>"$LOGFILE"
    fi
 }
 
@@ -157,8 +139,8 @@ check_disc() {
    done
 
    if [[ -z "$DISC_TYPE" ]]; then
-      printf "%s : Unexpected makemkvcon output: %s\n" "$(date "+%d.%m.%Y %T")" "$INFO"
-      debug_log "Unexpected makemkvcon output."
+      printf "%s : Unexpected setcd output: %s\n" "$(date "+%d.%m.%Y %T")" "$INFO"
+      debug_log "Unexpected setcd output."
       ((BAD_RESPONSE++))
    else
       BAD_RESPONSE=0
@@ -634,7 +616,6 @@ process_disc_type() {
 launcher_function() {
    debug_log "Starting main function."
    while true; do
-      JUST_MADE_ISO=false
       cleanup_tmp_files
       check_disc
       case "$DISC_TYPE" in
