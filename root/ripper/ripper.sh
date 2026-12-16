@@ -39,6 +39,13 @@ printf "%s : Starting Ripper. Optical Discs will be detected and ripped within 6
 # paired with the container's hostname. Client/version stay descriptive.
 : "${CDDB_URL:=http://gnudb.gnudb.org/~cddb/cddb.cgi}"
 : "${MB_USERAGENT:=docker-ripper-audio/0.1 (https://github.com/jodoll/docker-ripper)}"
+# Cache for MusicBrainz lookup responses, one JSON file per disc id.
+# Successful lookups are stored and reused, so re-inserting a disc does
+# not query MusicBrainz again. Settable to a path under the output tree
+# to inspect and prune it alongside the media (use a dot-dir there so
+# library scanners ignore it). $HOME survives container restarts but is
+# recreated when the image is upgraded; /config may be read-only.
+: "${MB_CACHE_DIR:=${HOME}/.cache/docker-ripper/mb}"
 : "${CDDB_EMAIL:=ripper}"
 email_user="${CDDB_EMAIL%%@*}"
 email_host="${CDDB_EMAIL#*@}"
@@ -78,6 +85,7 @@ if [[ "$DEBUG" == true ]]; then
    printf "CDDB_URL: %s\n" "$CDDB_URL"
    printf "CDDB_EMAIL: %s\n" "$CDDB_EMAIL"
    printf "CDDB_HELLO: %s\n" "$CDDB_HELLO"
+   printf "MB_CACHE_DIR: %s\n" "$MB_CACHE_DIR"
    printf "PASS1_RETRIES: %s\n" "$PASS1_RETRIES"
    printf "PASS2_SPEED: %s\n" "$PASS2_SPEED"
    printf "PASS2_RETRIES: %s\n" "$PASS2_RETRIES"
@@ -157,6 +165,23 @@ check_disc() {
    fi
 }
 
+# MusicBrainz disc id for the inserted disc, computed locally with
+# abcde's helper (the same calcid command abcde's cue path uses):
+# cd-discid --musicbrainz prints the track count, the frame offsets
+# (150-based) and the lead-out sector, and calcid hashes them with the
+# lead-in 0, since the offsets already include the standard lead-in.
+# Empty output (no disc, missing helper): the caller falls back to gnudb.
+mb_discid() {
+   local mbinfo ntracks offsets_rest leadout
+   mbinfo=$(cd-discid --musicbrainz "${DRIVE}" 2>/dev/null) || return 1
+   [[ -z "${mbinfo}" ]] && return 1
+   read -r ntracks offsets_rest <<<"${mbinfo}"
+   leadout="${offsets_rest##* }"
+   offsets_rest="${offsets_rest% *}"
+   abcde-musicbrainz-tool --command calcid \
+      --discinfo 1 "${ntracks}" 0 "${leadout}" ${offsets_rest} 2>/dev/null
+}
+
 # Determine the disc kind: audiobook or music CD.
 # RIPMODE pins it; otherwise auto-detect via gnudb (CDDB): audiobooks are
 # usually filed under the 'spokenword' category or carry matching title
@@ -179,20 +204,30 @@ detect_disc_kind() {
    read -r discid ntracks offsets <<< "${info}"
 
    # MusicBrainz first: release group types are a closed vocabulary
-   # (Audiobook, Spokenword, ...), so a disc match classifies definitively.
-   # cd-discid --musicbrainz prints the TOC the lookup takes: track count,
-   # all frame offsets, then the lead-out sector; the toc parameter wants
-   # that lead-out up front (first track is always 1 for audio CDs).
-   local mbinfo ntracks_mb toc_rest leadout offsets_mb toc mb_response mb_count mb_types
-   mbinfo=$(cd-discid --musicbrainz "${DRIVE}" 2>/dev/null)
-   if [[ -n "${mbinfo}" ]]; then
-      read -r ntracks_mb toc_rest <<< "${mbinfo}"
-      leadout="${toc_rest##* }"
-      offsets_mb="${toc_rest% *}"
-      toc="1+${ntracks_mb}+${leadout}+${offsets_mb// /+}"
-      printf "%s : MusicBrainz query: toc=%s\n" "$(date "+%d.%m.%Y %T")" "${toc}" >&2
-      mb_response=$(curl -sf --max-time 15 -A "${MB_USERAGENT}" \
-         "https://musicbrainz.org/ws/2/discid/-?toc=${toc}&fmt=json&inc=release-groups" 2>/dev/null)
+   # (Audiobook, Spokenword, Drama, ...), so a disc match classifies
+   # definitively. The response carries the full release data: prepare_mb_tags
+   # also seeds abcde's local CDDB cache from it for tagging. Responses are
+   # cached per disc id (MB_CACHE_DIR) and reused, so re-inserting a disc
+   # does not query MusicBrainz again. No match or lookup failure: gnudb
+   # decides as before.
+   local mbdiscid mb_cache mb_response mb_count mb_types
+   mbdiscid=$(mb_discid)
+   if [[ -n "${mbdiscid}" ]]; then
+      mb_cache="${MB_CACHE_DIR}/${mbdiscid}.json"
+      if [[ -s "${mb_cache}" ]]; then
+         printf "%s : MusicBrainz: cached response reused for %s.\n" "$(date "+%d.%m.%Y %T")" "${mbdiscid}" >&2
+         mb_response=$(cat "${mb_cache}")
+      else
+         printf "%s : MusicBrainz query: discid=%s\n" "$(date "+%d.%m.%Y %T")" "${mbdiscid}" >&2
+         mb_response=$(curl -sf --max-time 15 -A "${MB_USERAGENT}" \
+            "https://musicbrainz.org/ws/2/discid/${mbdiscid}?inc=artists+artist-credits+recordings+release-groups&fmt=json" 2>/dev/null)
+         # only successful lookups get cached: an empty body (server busy,
+         # unreachable) must be retried on the next insertion
+         if [[ -n "${mb_response}" ]]; then
+            mkdir -p "${MB_CACHE_DIR}" 2>/dev/null \
+               && printf '%s\n' "${mb_response}" >"${mb_cache}" 2>/dev/null
+         fi
+      fi
       mb_count=$(echo "${mb_response}" | jq -r '.releases | length' 2>/dev/null)
       if [[ "${mb_count}" =~ ^[0-9]+$ ]] && [[ "${mb_count}" -gt 0 ]]; then
          mb_types=$(echo "${mb_response}" | jq -r '.releases[]?."release-group"?."secondary-types"[]?' 2>/dev/null | sort -u | tr '\n' ',')
@@ -206,7 +241,7 @@ detect_disc_kind() {
       fi
       printf "%s : MusicBrainz: no disc match, trying gnudb.\n" "$(date "+%d.%m.%Y %T")" >&2
    else
-      printf "%s : MusicBrainz: cd-discid --musicbrainz unavailable, trying gnudb.\n" "$(date "+%d.%m.%Y %T")" >&2
+      printf "%s : MusicBrainz: disc id unavailable, trying gnudb.\n" "$(date "+%d.%m.%Y %T")" >&2
    fi
 
    query="${CDDB_URL}?cmd=cddb+query+${discid}+${ntracks}+${offsets// /+}&hello=${CDDB_HELLO}&proto=6"
@@ -255,6 +290,39 @@ detect_disc_kind() {
    fi
 
    echo "audio"
+}
+
+# Seed abcde's local CDDB cache with a tagging entry converted from the
+# cached MusicBrainz response, so abcde names and tags the disc offline
+# (CDDBUSELOCAL=y in abcde.conf) instead of querying gnudb: the service
+# that identified the disc also provides its metadata. The pristine
+# abcde-musicbrainz-tool does the conversion against the cached response,
+# served by the WebService::MusicBrainz shim (installed under
+# /usr/share/perl5, reading RIPPER_MB_JSON). The entry is stored under the
+# CDDB disc id, exactly like the entries abcde itself caches
+# (CDDBCOPYLOCAL), and any failure leaves abcde's gnudb lookup in place.
+prepare_mb_tags() {
+   local cddbdiscid="$1"
+   local mbdiscid mb_cache nrel workdir entry
+   mbdiscid=$(mb_discid) || return 0
+   mb_cache="${MB_CACHE_DIR}/${mbdiscid}.json"
+   [[ -s "${mb_cache}" ]] || return 0
+   nrel=$(jq -r '.releases | length' "${mb_cache}" 2>/dev/null)
+   [[ "${nrel}" =~ ^[0-9]+$ ]] && [[ "${nrel}" -gt 0 ]] || return 0
+   workdir=$(mktemp -d) || return 0
+   if RIPPER_MB_JSON="${mb_cache}" \
+      abcde-musicbrainz-tool --command data --discid "${mbdiscid}" \
+         --workdir "${workdir}" --start 0 >>"${LOGFILE}" 2>&1 \
+      && [[ -s "${workdir}/cddbread.1" ]]; then
+      mkdir -p "${HOME}/.cddb" 2>/dev/null
+      entry="${HOME}/.cddb/${cddbdiscid}"
+      if cp "${workdir}/cddbread.1" "${entry}" 2>/dev/null; then
+         printf "%s : MusicBrainz: tagging entry seeded from cached response (%s).\n" "$(date "+%d.%m.%Y %T")" "${entry}" >&2
+      fi
+   else
+      printf "%s : MusicBrainz: tag conversion failed, abcde will use gnudb.\n" "$(date "+%d.%m.%Y %T")" >&2
+   fi
+   rm -rf "${workdir}"
 }
 
 # Rip the given tracks with the given pass conf (reader speed/retry
@@ -360,6 +428,11 @@ EOF
    # appends it to the "Unknown Album" folder name so consecutive unknown
    # discs do not overwrite each other.
    export RIPPER_DISCID="${discid}"
+
+   # If MusicBrainz identified this disc (cached response present), seed
+   # abcde's local CDDB cache from it so the rip is named and tagged from
+   # MusicBrainz instead of gnudb.
+   prepare_mb_tags "${discid}"
 
    local trackqueue remaining start_line skip_start failed seen t
    SKIP_EVENTS=""

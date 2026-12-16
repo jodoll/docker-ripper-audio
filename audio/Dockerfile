@@ -19,6 +19,7 @@ RUN apt-get update \
     id3v2 \
     jq \
     lame \
+    libmusicbrainz-discid-perl \
     mkcue \
     speex \
     vorbis-tools \

@@ -90,6 +90,7 @@ Check the device mount points and optional settings before you run the container
 - `PASS`: Optional - password for the integrated web ui (requires USER to be set) - if not set, the web ui will not require authentication
 - `LOG_FILE`: Optional - path of the Ripper log file. Default is `/work/Ripper.log`
 - `RIPMODE`: Optional - `auto`, `audio` or `audiobook`. With `auto`, audiobooks are detected via MusicBrainz release types (closed vocabulary, e.g. `Audiobook`, `Audio drama`) first and gnudb category/title/genre second, then ripped as MP3; music CDs and discs neither lookup can classify (the fallback) are ripped as FLAC and MP3. Default is `auto`.
+- `MB_CACHE_DIR`: Optional - directory for the MusicBrainz lookup responses, one JSON file per disc id. Successful lookups are cached and reused, so re-inserting a disc does not query MusicBrainz again; the cached response also provides the tagging metadata (abcde's local CDDB cache is seeded from it, so a MusicBrainz-identified disc is named and tagged offline on every rip). Set it to a path under the output tree to inspect and prune it alongside the media; use a dot-directory there so library scanners ignore it. The default lives under `$HOME` and survives container restarts (it is recreated on image upgrades). Default is `$HOME/.cache/docker-ripper/mb`.
 - `ABCDE_MUSIC_OUTPUTTYPE`: Optional - the output type abcde rips music/fallback CDs with (`abcde -o`). Default is `flac` (the audio branch additionally appends the audiobook type, so the fallback yields FLAC and MP3).
 - `ABCDE_AUDIOBOOK_OUTPUTTYPE`: Optional - the output type abcde rips audiobooks with (`abcde -o`). Default is `mp3`.
 - `ABCDE_ACTIONS`: Optional - overrides `ACTIONS` in abcde.conf, e.g. add `getalbumart` to embed album art. If unset, abcde.conf defaults apply.
@@ -101,7 +102,7 @@ Check the device mount points and optional settings before you run the container
 - `PASS2_SPEED`: Optional - drive speed (x) used to retry tracks that failed the full-speed pass. Default is `4`.
 - `PASS2_RETRIES`: Optional - retries for the low-speed pass on music CDs. Default is `20`.
 - `PASS2_RETRIES_AUDIOBOOK`: Optional - retries for the low-speed pass on audiobooks. Default is `5`.
-- `CDDB_URL`: Optional - gnudb (CDDB) endpoint used for the disc lookups (audiobook detection and abcde's metadata). Default is `http://gnudb.gnudb.org/~cddb/cddb.cgi`.
+- `CDDB_URL`: Optional - gnudb (CDDB) endpoint used for the disc lookups (audiobook detection and abcde's metadata for discs MusicBrainz does not know). Default is `http://gnudb.gnudb.org/~cddb/cddb.cgi`.
 - `CDDB_EMAIL`: Optional - email address gnudb receives with every lookup (`hello=<user>+<host>+docker-ripper-audio+1`; user and host are split from the address). gnudb's access policy asks for a valid-looking address, so set your own. Without an `@`, the value is used as a username paired with the container hostname. Also used as abcde's `HELLOINFO` for its own lookups. Default is `ripper`.
 
 ### Building and Running with Docker Compose
