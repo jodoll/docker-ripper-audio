@@ -19,10 +19,10 @@ Audio-CD | MP3 FLAC | abcde (lame and flac)
 #### (1) Create the required directories, for example, in /home/yourusername. Do _not_ use sudo mkdir to achieve this.
 
 ```
-mkdir rips
+mkdir ripper-output
 ```
 
-_A `config` folder is only needed if you want to override `abcde.conf` via the optional `/config` mount._
+_A `ripper-config` folder is only needed if you want to override `abcde.conf` via the optional `/config` mount._
 
 #### (2) Find out the name(s) of the optical drive
 
