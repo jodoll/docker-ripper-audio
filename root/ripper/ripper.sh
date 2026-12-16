@@ -182,6 +182,35 @@ mb_discid() {
       --discinfo 1 "${ntracks}" 0 "${leadout}" ${offsets_rest} 2>/dev/null
 }
 
+# curl for the two MusicBrainz requests (disc lookup and Cover Art
+# Archive): both services answer 503 (busy) under load, so those are
+# retried with an exponential backoff of 5, 15, 45 and 135 s (five
+# attempts total). Any other failure fails fast like plain curl, so the
+# existing fallbacks (gnudb, glyrc, retry on the next disc insertion)
+# apply unchanged. Prints the body on success, nothing and a non-zero
+# status otherwise.
+mb_curl() {
+   local maxtime="$1" url="$2" attempt body code delay
+   shift 2
+   for attempt in 1 2 3 4 5; do
+      body=$(curl -s --max-time "${maxtime}" -w '\n%{http_code}' \
+         -A "${MB_USERAGENT}" "$@" "${url}" 2>/dev/null)
+      code="${body##*$'\n'}"
+      if [[ "${code}" == 503 && "${attempt}" -lt 5 ]]; then
+         delay=$(( 5 * 3 ** (attempt - 1) ))
+         printf "%s : MusicBrainz: server busy (503), retrying in %ss.\n" \
+            "$(date "+%d.%m.%Y %T")" "${delay}" >&2
+         sleep "${delay}"
+      elif [[ "${code}" =~ ^2 ]]; then
+         printf '%s' "${body%$'\n'*}"
+         return 0
+      else
+         return 1
+      fi
+   done
+   return 1
+}
+
 # Determine the disc kind: audiobook or music CD.
 # RIPMODE pins it; otherwise auto-detect via gnudb (CDDB): audiobooks are
 # usually filed under the 'spokenword' category or carry matching title
@@ -219,8 +248,8 @@ detect_disc_kind() {
          mb_response=$(cat "${mb_cache}")
       else
          printf "%s : MusicBrainz query: discid=%s\n" "$(date "+%d.%m.%Y %T")" "${mbdiscid}" >&2
-         mb_response=$(curl -sf --max-time 15 -A "${MB_USERAGENT}" \
-            "https://musicbrainz.org/ws/2/discid/${mbdiscid}?inc=artists+artist-credits+recordings+release-groups&fmt=json" 2>/dev/null)
+         mb_response=$(mb_curl 15 \
+            "https://musicbrainz.org/ws/2/discid/${mbdiscid}?inc=artists+artist-credits+recordings+release-groups&fmt=json")
          # only successful lookups get cached: an empty body (server busy,
          # unreachable) must be retried on the next insertion
          if [[ -n "${mb_response}" ]]; then
@@ -344,8 +373,7 @@ fetch_mb_cover() {
    if [[ ! -s "${cover}" ]]; then
       tmpfile="${cover_dir}/.${mbid}.tmp"
       mkdir -p "${cover_dir}" 2>/dev/null || return 0
-      curl -sfL --max-time 30 -A "${MB_USERAGENT}" \
-         "https://coverartarchive.org/release/${mbid}/front" -o "${tmpfile}" 2>/dev/null \
+      mb_curl 30 "https://coverartarchive.org/release/${mbid}/front" -L -o "${tmpfile}" \
          || { rm -f "${tmpfile}"; return 0; }
       # accept real images only (jpeg/png/gif/webp), at least 1 kB: error
       # pages are the usual junk otherwise
