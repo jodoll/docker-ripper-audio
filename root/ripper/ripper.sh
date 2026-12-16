@@ -38,6 +38,7 @@ printf "%s : Starting Ripper. Optical Discs will be detected and ripped within 6
 # app. Users set their own email; a value without @ is used as a username
 # paired with the container's hostname. Client/version stay descriptive.
 : "${CDDB_URL:=http://gnudb.gnudb.org/~cddb/cddb.cgi}"
+: "${MB_USERAGENT:=docker-ripper-audio/0.1 (https://github.com/jodoll/docker-ripper)}"
 : "${CDDB_EMAIL:=ripper}"
 email_user="${CDDB_EMAIL%%@*}"
 email_host="${CDDB_EMAIL#*@}"
@@ -176,6 +177,37 @@ detect_disc_kind() {
       return
    fi
    read -r discid ntracks offsets <<< "${info}"
+
+   # MusicBrainz first: release group types are a closed vocabulary
+   # (Audiobook, Spokenword, ...), so a disc match classifies definitively.
+   # cd-discid --musicbrainz prints the TOC the lookup takes: track count,
+   # all frame offsets, then the lead-out sector; the toc parameter wants
+   # that lead-out up front (first track is always 1 for audio CDs).
+   local mbinfo ntracks_mb toc_rest leadout offsets_mb toc mb_response mb_count mb_types
+   mbinfo=$(cd-discid --musicbrainz "${DRIVE}" 2>/dev/null)
+   if [[ -n "${mbinfo}" ]]; then
+      read -r ntracks_mb toc_rest <<< "${mbinfo}"
+      leadout="${toc_rest##* }"
+      offsets_mb="${toc_rest% *}"
+      toc="1+${ntracks_mb}+${leadout}+${offsets_mb// /+}"
+      printf "%s : MusicBrainz query: toc=%s\n" "$(date "+%d.%m.%Y %T")" "${toc}" >&2
+      mb_response=$(curl -sf --max-time 15 -A "${MB_USERAGENT}" \
+         "https://musicbrainz.org/ws/2/discid/-?toc=${toc}&fmt=json&inc=release-groups" 2>/dev/null)
+      mb_count=$(echo "${mb_response}" | jq -r '.releases | length' 2>/dev/null)
+      if [[ "${mb_count}" =~ ^[0-9]+$ ]] && [[ "${mb_count}" -gt 0 ]]; then
+         mb_types=$(echo "${mb_response}" | jq -r '.releases[]?."release-group"?."secondary-types"[]?' 2>/dev/null | sort -u | tr '\n' ',')
+         printf "%s : MusicBrainz release types: %s\n" "$(date "+%d.%m.%Y %T")" "${mb_types%,}" >&2
+         if [[ "${mb_types,,}" =~ (audiobook|audio drama|spokenword|drama|interview) ]]; then
+            echo "audiobook"
+            return
+         fi
+         echo "audio"
+         return
+      fi
+      printf "%s : MusicBrainz: no disc match, trying gnudb.\n" "$(date "+%d.%m.%Y %T")" >&2
+   else
+      printf "%s : MusicBrainz: cd-discid --musicbrainz unavailable, trying gnudb.\n" "$(date "+%d.%m.%Y %T")" >&2
+   fi
 
    query="${CDDB_URL}?cmd=cddb+query+${discid}+${ntracks}+${offsets// /+}&hello=${CDDB_HELLO}&proto=6"
    printf "%s : CDDB query: %s\n" "$(date "+%d.%m.%Y %T")" "${query}" >&2

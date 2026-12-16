@@ -1,0 +1,18 @@
+# A shell into the ripper image without the ripper starting: handy for
+# poking at the drive (e.g. cd-discid, setcd) against real discs.
+#
+#   docker compose -f test/docker-compose.shell.yaml up -d
+#   docker exec -it RipperShell bash
+#   ... e.g. cd-discid --musicbrainz /dev/sr0
+#   docker compose -f test/docker-compose.shell.yaml down
+#
+# Stop the real Ripper container first so nothing fights over the drive.
+services:
+  ripper-shell:
+    image: ghcr.io/jodoll/docker-ripper-audio:latest
+    container_name: RipperShell
+    devices:
+      - /dev/sr0:/dev/sr0
+      - /dev/sg3:/dev/sg0
+    # keep the container up without running the ripper entrypoint
+    entrypoint: ["sleep", "infinity"]

@@ -17,6 +17,7 @@ RUN apt-get update \
     glyrc \
     id3 \
     id3v2 \
+    jq \
     lame \
     mkcue \
     speex \

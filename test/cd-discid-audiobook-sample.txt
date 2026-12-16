@@ -1,0 +1,20 @@
+# Sample cd-discid output of a real audiobook CD (13 tracks, ~59:18).
+#
+# Taken in the container with the disc inserted:
+#   docker exec -it RipperShell cd-discid --musicbrainz /dev/sr0
+#   docker exec -it RipperShell cd-discid /dev/sr0
+#
+# Format notes (see cd-discid source):
+#   --musicbrainz: <ntracks> <frame offset of track 1..N> <lead-out sector>
+#   default:       <cddb discid> <ntracks> <frame offset of track 1..N> <total seconds>
+#
+# The toc= string for the MusicBrainz lookup is built as
+#   1+<ntracks>+<lead-out>+<all frame offsets>
+# which for this disc is:
+#   1+13+267326+150+38779+63914+80645+104640+111837+122552+146699+153941+162442+173969+188519+234612
+
+$ cd-discid --musicbrainz /dev/sr0
+13 150 38779 63914 80645 104640 111837 122552 146699 153941 162442 173969 188519 234612 267326
+
+$ cd-discid /dev/sr0
+ad0dea0d 13 150 38779 63914 80645 104640 111837 122552 146699 153941 162442 173969 188519 234612 3564

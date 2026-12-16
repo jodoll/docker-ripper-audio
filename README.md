@@ -89,7 +89,7 @@ Check the device mount points and optional settings before you run the container
 - `USER`: Optional - user name for the integrated web ui (requires PASS to be set) - if not set, the web ui will not require authentication
 - `PASS`: Optional - password for the integrated web ui (requires USER to be set) - if not set, the web ui will not require authentication
 - `LOG_FILE`: Optional - path of the Ripper log file. Default is `/work/Ripper.log`
-- `RIPMODE`: Optional - `auto`, `audio` or `audiobook`. With `auto`, audiobooks are detected via the gnudb category/title/genre and ripped as MP3; music CDs and discs the lookup cannot classify (the fallback) are ripped as FLAC and MP3. Default is `auto`.
+- `RIPMODE`: Optional - `auto`, `audio` or `audiobook`. With `auto`, audiobooks are detected via MusicBrainz release types (closed vocabulary, e.g. `Audiobook`, `Audio drama`) first and gnudb category/title/genre second, then ripped as MP3; music CDs and discs neither lookup can classify (the fallback) are ripped as FLAC and MP3. Default is `auto`.
 - `ABCDE_MUSIC_OUTPUTTYPE`: Optional - the output type abcde rips music/fallback CDs with (`abcde -o`). Default is `flac` (the audio branch additionally appends the audiobook type, so the fallback yields FLAC and MP3).
 - `ABCDE_AUDIOBOOK_OUTPUTTYPE`: Optional - the output type abcde rips audiobooks with (`abcde -o`). Default is `mp3`.
 - `ABCDE_ACTIONS`: Optional - overrides `ACTIONS` in abcde.conf, e.g. add `getalbumart` to embed album art. If unset, abcde.conf defaults apply.
