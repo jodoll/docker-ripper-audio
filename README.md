@@ -30,7 +30,7 @@ lsscsi -g
 
 In this example, /dev/sr0 and /dev/sg0 are the two files that refer to a single optical drive. These names will be
 needed to configure the container.  
-![lsscsi -g](https://raw.githubusercontent.com/rix1337/docker-ripper/main/.github/screenshots/lsscsi.png)
+![lsscsi -g](.github/screenshots/lsscsi.png)
 
 ## Docker compose
 
@@ -103,7 +103,7 @@ Remember to periodically pull the latest changes from the git repository to keep
 
 ### How do I set ripper to do something else?
 
-_Ripper reads a bash-file ([ripper.sh](https://github.com/rix1337/docker-ripper/blob/main/root/ripper/ripper.sh)) from /config at
+_Ripper reads a bash-file ([ripper.sh](root/ripper/ripper.sh)) from /config at
 startup (falling back to the version bundled in the image) and runs it from /work. You are completely free to modify it in your
 local config directory. No modifications to this main image are required for minor edits to that file. Mount /config read-only
 if you like - the container only reads from it and never writes to it. Note that /config does not have to be mounted at all;
