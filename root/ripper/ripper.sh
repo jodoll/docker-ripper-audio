@@ -302,9 +302,9 @@ detect_disc_kind() {
 # CDDB disc id, exactly like the entries abcde itself caches
 # (CDDBCOPYLOCAL), and any failure leaves abcde's gnudb lookup in place.
 prepare_mb_tags() {
-   local cddbdiscid="$1"
-   local mbdiscid mb_cache nrel workdir entry
-   mbdiscid=$(mb_discid) || return 0
+   local cddbdiscid="$1" mbdiscid="$2"
+   [[ -n "${mbdiscid}" ]] || return 0
+   local mb_cache nrel workdir entry
    mb_cache="${MB_CACHE_DIR}/${mbdiscid}.json"
    [[ -s "${mb_cache}" ]] || return 0
    nrel=$(jq -r '.releases | length' "${mb_cache}" 2>/dev/null)
@@ -323,6 +323,44 @@ prepare_mb_tags() {
       printf "%s : MusicBrainz: tag conversion failed, abcde will use gnudb.\n" "$(date "+%d.%m.%Y %T")" >&2
    fi
    rm -rf "${workdir}"
+}
+
+# Fetch the front cover of the identified release from the Cover Art
+# Archive (the MBID is in the cached lookup response) and export its
+# path as RIPPER_COVER; abcde.conf's post_encode then prefers it over
+# glyrc results when embedding. One request per release ever: covers
+# are cached next to the MusicBrainz responses. A missing or failed
+# cover simply leaves RIPPER_COVER unset (glyrc fallback stays).
+fetch_mb_cover() {
+   local mbdiscid="$1"
+   [[ -n "${mbdiscid}" ]] || return 0
+   local mb_cache mbid cover_dir cover magic size tmpfile
+   mb_cache="${MB_CACHE_DIR}/${mbdiscid}.json"
+   [[ -s "${mb_cache}" ]] || return 0
+   mbid=$(jq -r '.releases[0].id' "${mb_cache}" 2>/dev/null)
+   [[ "${mbid}" =~ ^[0-9a-f-]{36}$ ]] || return 0
+   cover_dir="${MB_CACHE_DIR}/art"
+   cover="${cover_dir}/${mbid}.jpg"
+   if [[ ! -s "${cover}" ]]; then
+      tmpfile="${cover_dir}/.${mbid}.tmp"
+      mkdir -p "${cover_dir}" 2>/dev/null || return 0
+      curl -sfL --max-time 30 -A "${MB_USERAGENT}" \
+         "https://coverartarchive.org/release/${mbid}/front" -o "${tmpfile}" 2>/dev/null \
+         || { rm -f "${tmpfile}"; return 0; }
+      # accept real images only (jpeg/png/gif/webp), at least 1 kB: error
+      # pages are the usual junk otherwise
+      size=$(wc -c 2>/dev/null <"${tmpfile}" || echo 0)
+      magic=$(head -c 4 "${tmpfile}" 2>/dev/null | od -An -tx1 | tr -d ' \n')
+      if [[ "${size}" -lt 1024 ]] \
+         || [[ "${magic}" != ffd8ff* && "${magic}" != 89504e47 \
+            && "${magic}" != 47494638 && "${magic}" != 52494646 ]]; then
+         rm -f "${tmpfile}"
+         return 0
+      fi
+      mv "${tmpfile}" "${cover}"
+   fi
+   export RIPPER_COVER="${cover}"
+   printf "%s : MusicBrainz: cover available (%s).\n" "$(date "+%d.%m.%Y %T")" "${cover}" >&2
 }
 
 # Rip the given tracks with the given pass conf (reader speed/retry
@@ -431,8 +469,13 @@ EOF
 
    # If MusicBrainz identified this disc (cached response present), seed
    # abcde's local CDDB cache from it so the rip is named and tagged from
-   # MusicBrainz instead of gnudb.
-   prepare_mb_tags "${discid}"
+   # MusicBrainz instead of gnudb, and fetch the release's front cover
+   # for embedding (see abcde.conf post_encode). The disc id is computed
+   # once here and passed to both.
+   local mbdiscid
+   mbdiscid=$(mb_discid)
+   prepare_mb_tags "${discid}" "${mbdiscid}"
+   fetch_mb_cover "${mbdiscid}"
 
    local trackqueue remaining start_line skip_start failed seen t
    SKIP_EVENTS=""
