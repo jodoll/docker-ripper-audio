@@ -6,13 +6,13 @@ WORK_DIR=/work
 mkdir -p ${WORK_DIR}
 
 # copy runtime files: user versions from /config win over image defaults in /ripper
-for FILE in ripper.sh abcde.conf CDrip.sh; do
+for FILE in ripper.sh abcde.conf; do
     if [[ -f /config/${FILE} ]]; then
         echo "Found ${FILE} in /config, using it."
         cp -f /config/${FILE} ${WORK_DIR}/${FILE}
     elif [[ -f /ripper/${FILE} ]]; then
         cp -f /ripper/${FILE} ${WORK_DIR}/${FILE}
-    elif [[ "${FILE}" != "CDrip.sh" ]]; then
+    else
         echo "ERROR: missing /ripper/${FILE} - this is a bug in the image."
         exit 1
     fi

@@ -109,15 +109,6 @@ local config directory. No modifications to this main image are required for min
 if you like - the container only reads from it and never writes to it. Note that /config does not have to be mounted at all;
 changes to your files take effect when the container starts._
 
-_Additionally, you have the option of creating medium-specific override scripts in that same directory location:_
-
-Medium | Script Name | Purpose
---- | --- | ---
-Audio CD | `CDrip.sh` | Overrides audio CD ripping commands in `ripper.sh` with script operation
-
-_Note that these optional scripts must be of the specified name, have executable permissions set, and be in the same
-directory as `ripper.sh` to be executed._
-
 ### How are scratched discs handled?
 
 _Tracks are ripped at full speed; if a track cannot be read after 10 retries

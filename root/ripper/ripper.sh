@@ -441,14 +441,6 @@ handle_cd_disc() {
    esac
    debug_log "Disc kind: ${kind}, output format: ${OUTPUT_FORMAT}"
 
-   local alt_rip="${RIPPER_DIR}/CDrip.sh"
-   if [[ -f $alt_rip && -x $alt_rip ]]; then
-      printf "%s : CD detected: Executing %s\n" "$(date "+%d.%m.%Y %T")" "$alt_rip"
-      debug_log "Executing alternative CD rip script."
-      $alt_rip "$DRIVE" "$STORAGE_CD" "$LOGFILE"
-      return
-   fi
-
    # Pass confs override the reader behavior from abcde.conf. abcde stops
    # reading at the first track it cannot read, so failed tracks are
    # retried alone at low speed, then the remaining tracks are read at
