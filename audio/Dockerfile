@@ -13,7 +13,6 @@ RUN apt-get update \
     eyed3 \
     flac \
     glyrc \
-    id3 \
     id3v2 \
     jq \
     lame \

@@ -1,7 +1,5 @@
 #!/bin/bash
 
-echo "Using this daily? Please sponsor me at https://github.com/sponsors/rix1337 - any amount counts!"
-
 # /config (may be mounted read-only) is only read from. The scripts are run
 # from a fresh copy in /work, rebuilt at every container start.
 WORK_DIR=/work
