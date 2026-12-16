@@ -19,8 +19,10 @@ Audio-CD | MP3 FLAC | abcde (lame and flac)
 #### (1) Create the required directories, for example, in /home/yourusername. Do _not_ use sudo mkdir to achieve this.
 
 ```
-mkdir config rips
+mkdir rips
 ```
+
+_A `config` folder is only needed if you want to override `abcde.conf` via the optional `/config` mount._
 
 #### (2) Find out the name(s) of the optical drive
 
@@ -101,14 +103,6 @@ Remember to periodically pull the latest changes from the git repository to keep
 
 # FAQ
 
-### How do I set ripper to do something else?
-
-_Ripper reads a bash-file ([ripper.sh](root/ripper/ripper.sh)) from /config at
-startup (falling back to the version bundled in the image) and runs it from /work. You are completely free to modify it in your
-local config directory. No modifications to this main image are required for minor edits to that file. Mount /config read-only
-if you like - the container only reads from it and never writes to it. Note that /config does not have to be mounted at all;
-changes to your files take effect when the container starts._
-
 ### How are scratched discs handled?
 
 _Tracks are ripped at full speed; if a track cannot be read after 10 retries
@@ -126,7 +120,8 @@ Users have however been able to achieve this by running multiple containers of t
 
 ### How do I customize the audio ripping output?
 
-_You need to edit /config/abcde.conf. Common settings can also be overridden
+_You need to edit /config/abcde.conf. Ripper's script itself (`ripper.sh`) ships with the image and is not overridable;
+behavior is configured via environment variables and abcde.conf. Common settings can also be overridden
 via environment variables without a config mount: `ABCDE_ACTIONS` and the file
 naming variables `ABCDE_OUTPUTFORMAT`, `ABCDE_VAOUTPUTFORMAT`,
 `ABCDE_ONETRACKOUTPUTFORMAT` and `ABCDE_VAONETRACKOUTPUTFORMAT` are appended

@@ -5,18 +5,21 @@
 WORK_DIR=/work
 mkdir -p ${WORK_DIR}
 
-# copy runtime files: user versions from /config win over image defaults in /ripper
-for FILE in ripper.sh abcde.conf; do
-    if [[ -f /config/${FILE} ]]; then
-        echo "Found ${FILE} in /config, using it."
-        cp -f /config/${FILE} ${WORK_DIR}/${FILE}
-    elif [[ -f /ripper/${FILE} ]]; then
-        cp -f /ripper/${FILE} ${WORK_DIR}/${FILE}
-    else
-        echo "ERROR: missing /ripper/${FILE} - this is a bug in the image."
+# ripper.sh always comes from the image; a user abcde.conf from /config wins
+# over the image default in /ripper.
+cp -f /ripper/ripper.sh ${WORK_DIR}/ripper.sh || {
+    echo "ERROR: missing /ripper/ripper.sh - this is a bug in the image."
+    exit 1
+}
+if [[ -f /config/abcde.conf ]]; then
+    echo "Found abcde.conf in /config, using it."
+    cp -f /config/abcde.conf ${WORK_DIR}/abcde.conf
+else
+    cp -f /ripper/abcde.conf ${WORK_DIR}/abcde.conf || {
+        echo "ERROR: missing /ripper/abcde.conf - this is a bug in the image."
         exit 1
-    fi
-done
+    }
+fi
 
 # Update abcde OUTPUTDIR if specified in env variables
 if [ -z ${STORAGE_CD+x} ]; then
