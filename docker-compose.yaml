@@ -35,7 +35,5 @@ services:
       - PASS2_RETRIES_AUDIOBOOK=5 # optional - scratchy disc handling - retries for the low-speed pass on audiobooks
    #    - CDDB_URL=http://gnudb.gnudb.org/~cddb/cddb.cgi # optional - gnudb (CDDB) endpoint for the disc lookups
    #    - CDDB_EMAIL=you@example.com # optional - email gnudb receives with every lookup (also used by abcde; split into user+host for the hello string)
-  #   - POVER_APP_TOKEN=OPTIONAL_APP_TOKEN # optional - supply along with POVER_USER_KEY to enable pushover notifications upon disc rip completion
-  #   - POVER_USER_KEY=OPTIONAL_USER_KEY # optional - supply along with POVER_APP_TOKEN to enable pushover notifications upon disc rip completion
     #privileged: true
 
