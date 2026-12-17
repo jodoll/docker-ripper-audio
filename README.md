@@ -169,3 +169,13 @@ root@linuxbox# udevadm control --reload-rules && udevadm trigger
 # Credits
 
 - [rix1337 docker-ripper](https://github.com/rix1337/docker-ripper)
+
+# Licensing
+
+The MIT license in `LICENSE.md` covers the files of this repository only.
+
+Third-party content keeps its own copyright and licensing: the container
+image bundles Ubuntu packages, whose statements live inside the image under
+`/usr/share/doc/<package>/copyright`, and files in `test/` are third-party
+content with their own sources and licensing, see `test/DATA-SOURCES.md`.
+Where a license is specified further in a specific place, that applies.
