@@ -453,6 +453,7 @@ EJECTCD=n
 EOF
    cat >"${pass2_conf}" <<EOF
 CDPARANOIAOPTS="--never-skip=${pass2_retries} --stderr-progress"
+CDSPEEDVALUE="${PASS2_SPEED}"
 EJECTCD=n
 EOF
 
