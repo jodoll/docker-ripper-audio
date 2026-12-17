@@ -29,10 +29,17 @@ services:
       - ABCDE_VAOUTPUTFORMAT=$${OUTPUT}/Various-$${ALBUMFILE}/$${TRACKNUM}.$${ARTISTFILE}-$${TRACKFILE} # optional - file naming for various-artist albums
       - ABCDE_ONETRACKOUTPUTFORMAT=$${OUTPUT}/$${ARTISTFILE}-$${ALBUMFILE}/$${ALBUMFILE} # optional - file naming for single-track rips
       - ABCDE_VAONETRACKOUTPUTFORMAT=$${OUTPUT}/Various-$${ALBUMFILE}/$${ALBUMFILE} # optional - file naming for various-artist single-track rips
-      - PASS1_RETRIES=10 # optional - scratchy disc handling - full-speed pass retries per track before it is aborted and retried at low speed
-      - PASS2_SPEED=4 # optional - scratchy disc handling - drive speed (x) used to retry tracks that failed the full-speed pass
-      - PASS2_RETRIES=20 # optional - scratchy disc handling - retries for the low-speed pass on music CDs
-      - PASS2_RETRIES_AUDIOBOOK=5 # optional - scratchy disc handling - retries for the low-speed pass on audiobooks
+      - PASS1_RETRIES=10 # optional - scratchy disc handling - full-speed pass retry cycles before a track is aborted and retried at low speed (multiple of 5)
+      - PASS1_TIMEOUT_PERCENT=67 # optional - scratchy disc handling - pass 1 timeout as percent of track playing time
+      - PASS1_TIMEOUT_MIN=30 # optional - scratchy disc handling - minimum pass 1 timeout in seconds
+      # PASS1_TIMEOUT=300 # optional - scratchy disc handling - fixed pass 1 timeout in seconds per track (overrides percent/min)
+      - PASS2_SPEED=4 # optional - scratchy disc handling - drive speed (x) for the second pass
+      - PASS2_RETRIES=10 # optional - scratchy disc handling - retry cycles for the second pass on music CDs (multiple of 5)
+      - PASS2_RETRIES_AUDIOBOOK=5 # optional - scratchy disc handling - retry cycles for the second pass on audiobooks (multiple of 5)
+      - PASS2_TIMEOUT=1800 # optional - scratchy disc handling - max seconds pass 2 may spend on one track
+      - PASS3_SPEED=4 # optional - scratchy disc handling - drive speed (x) for the third, zero-filling pass
+      - PASS3_RETRIES=5 # optional - scratchy disc handling - retry cycles for the third, zero-filling pass (multiple of 5)
+      - PASS3_TIMEOUT=900 # optional - scratchy disc handling - max seconds pass 3 may spend on one track
       - CDDB_URL=http://gnudb.gnudb.org/~cddb/cddb.cgi # optional - gnudb (CDDB) endpoint for the disc lookups
       - CDDB_EMAIL=you@example.com # optional - email gnudb receives with every lookup (also used by abcde; split into user+host for the hello string)
     #privileged: true

@@ -67,10 +67,17 @@ Some systems are not able to pass through optical drives without privileged mode
 - `ABCDE_VAOUTPUTFORMAT`: Optional - overrides `VAOUTPUTFORMAT` in abcde.conf (file naming for various-artist albums).
 - `ABCDE_ONETRACKOUTPUTFORMAT`: Optional - overrides `ONETRACKOUTPUTFORMAT` in abcde.conf (single-track rips).
 - `ABCDE_VAONETRACKOUTPUTFORMAT`: Optional - overrides `VAONETRACKOUTPUTFORMAT` in abcde.conf (various-artist single-track rips).
-- `PASS1_RETRIES`: Optional - full-speed pass retries per track before it is aborted and retried at low speed. Default is `10`.
-- `PASS2_SPEED`: Optional - drive speed (x) used to retry tracks that failed the full-speed pass. Default is `4`.
-- `PASS2_RETRIES`: Optional - retries for the low-speed pass on music CDs. Default is `20`.
-- `PASS2_RETRIES_AUDIOBOOK`: Optional - retries for the low-speed pass on audiobooks. Default is `5`.
+- `PASS1_RETRIES`: Optional - full-speed pass retry cycles before cdparanoia gives up on a track and it is retried at low speed. This is a cdparanoia retry limit, not a per-sector attempt count, and cdparanoia only checks it in steps of 5: use a multiple of 5 (`5`, `10`, `15`, ...); values below 5 do not trigger the skip/abort path promptly. Default is `10`. Full-speed reads are also aborted if a track takes longer than the timeout calculated from the TOC sector count, so a stuck read falls back to the low-speed pass.
+- `PASS1_TIMEOUT_PERCENT`: Optional - full-speed pass per-track timeout, as a percentage of the track's playing time calculated from the TOC. Default is `67` (a 3 minute track gets about 2 minutes).
+- `PASS1_TIMEOUT_MIN`: Optional - minimum full-speed pass timeout in seconds for short tracks. Default is `30`.
+- `PASS1_TIMEOUT`: Optional - fixed full-speed pass timeout in seconds per track; overrides `PASS1_TIMEOUT_PERCENT` and `PASS1_TIMEOUT_MIN` when set. Default is unset.
+- `PASS2_SPEED`: Optional - drive speed (x) used for the second pass on tracks that failed the full-speed pass. Default is `4`.
+- `PASS2_RETRIES`: Optional - retry cycles for the second pass on music CDs (use a multiple of 5, see `PASS1_RETRIES`). Default is `10`.
+- `PASS2_RETRIES_AUDIOBOOK`: Optional - retry cycles for the second pass on audiobooks (use a multiple of 5, see `PASS1_RETRIES`; `5` is the minimum useful value). Default is `5`.
+- `PASS2_TIMEOUT`: Optional - maximum time in seconds the second pass may spend on a single track before aborting it and moving to the third pass. Default is `1800` (30 minutes).
+- `PASS3_SPEED`: Optional - drive speed (x) used for the third pass, which skips and zero-fills unreadable sectors. Default is `4`.
+- `PASS3_RETRIES`: Optional - retry cycles for the third (zero-fill) pass (use a multiple of 5, see `PASS1_RETRIES`; `5` is the minimum useful value). Default is `5`.
+- `PASS3_TIMEOUT`: Optional - maximum time in seconds the third pass may spend on a single track before giving up on it. Default is `900` (15 minutes).
 - `CDDB_URL`: Optional - gnudb (CDDB) endpoint used for the disc lookups (audiobook detection and abcde's metadata for discs MusicBrainz does not know). Default is `http://gnudb.gnudb.org/~cddb/cddb.cgi`.
 - `CDDB_EMAIL`: Optional - email address gnudb receives with every lookup (`hello=<user>+<host>+docker-ripper-audio+1`; user and host are split from the address). gnudb's access policy asks for a valid-looking address, so set your own. Without an `@`, the value is used as a username paired with the container hostname. Also used as abcde's `HELLOINFO` for its own lookups. Default is `ripper`.
 
@@ -105,12 +112,21 @@ Remember to periodically pull the latest changes from the git repository to keep
 
 ### How are scratched discs handled?
 
-_Tracks are ripped at full speed; if a track cannot be read after 10 retries
-without progress, it is aborted and retried alone at 4x speed with more
-retries (20 for music, 5 for audiobooks). Sectors that fail even then are
-skipped and summarized in the log at the end of the rip, so you know which
-tracks need another look. The ladder is tunable via `PASS1_RETRIES`,
-`PASS2_SPEED`, `PASS2_RETRIES` and `PASS2_RETRIES_AUDIOBOOK`._
+_Tracks are ripped at full speed (pass 1). If cdparanoia gives up on a track
+after `PASS1_RETRIES` retry cycles, or if the full-speed read takes longer
+than the timeout derived from the track's playing time (default 67% of the
+track length, minimum 30 s; tunable via `PASS1_TIMEOUT_PERCENT`,
+`PASS1_TIMEOUT_MIN` or a fixed `PASS1_TIMEOUT`), the track is aborted and
+retried alone at `PASS2_SPEED` (default 4x) with more retry cycles (10 for
+music, 5 for audiobooks) and a per-track cap of `PASS2_TIMEOUT` seconds
+(default 30 minutes). If it still cannot be read, a third pass retries it at
+`PASS3_SPEED` (default 4x) with `PASS3_RETRIES` (default 5) and a cap of
+`PASS3_TIMEOUT` seconds (default 15 minutes): this pass skips unreadable
+sectors instead of aborting the track, zero-filling them and summarizing them
+in the log at the end of the rip, so you know which tracks need another look.
+cdparanoia checks retry limits in steps of 5, so configure `PASS1_RETRIES`,
+`PASS2_RETRIES`, `PASS2_RETRIES_AUDIOBOOK` and `PASS3_RETRIES` as multiples
+of 5; `5` is the minimum useful value._
 
 ### How do I rip from multiple drives simultaneously?
 

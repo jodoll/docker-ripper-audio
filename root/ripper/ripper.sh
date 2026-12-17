@@ -45,14 +45,24 @@ email_host="${CDDB_EMAIL#*@}"
 [[ "${CDDB_EMAIL}" == "${email_host}" ]] && email_host="$(hostname)"
 CDDB_HELLO="${email_user}+${email_host}+docker-ripper-audio+1"
 
-# Scratchy disc handling: a track whose sectors cannot be read after
-# PASS1_RETRIES attempts at full speed is aborted by cdparanoia and retried
-# alone at PASS2_SPEED x with more retries (fewer for audiobooks). Sectors
-# that fail even then are skipped (zero filled) and reported in a summary.
+# Scratchy disc handling: pass 1 reads at full speed and aborts a failed
+# track; pass 2 retries it at PASS2_SPEED x with more retry cycles and
+# aborts again; pass 3 retries at PASS3_SPEED x with fewer retries, skips
+# unreadable sectors (zero filled) and reports them in a summary.
+# Each pass is bounded by a per-track wall-clock timeout (see
+# ripper-reader.sh): pass 1 scales with the track length (configurable
+# percentage, floor and fixed override); passes 2 and 3 use fixed caps.
 : "${PASS1_RETRIES:=10}"
+: "${PASS1_TIMEOUT_PERCENT:=67}"
+: "${PASS1_TIMEOUT_MIN:=30}"
+: "${PASS1_TIMEOUT:=}"
 : "${PASS2_SPEED:=4}"
-: "${PASS2_RETRIES:=20}"
+: "${PASS2_RETRIES:=10}"
 : "${PASS2_RETRIES_AUDIOBOOK:=5}"
+: "${PASS2_TIMEOUT:=1800}"
+: "${PASS3_SPEED:=4}"
+: "${PASS3_RETRIES:=5}"
+: "${PASS3_TIMEOUT:=900}"
 # Print the values of configuration options if DEBUG is enabled
 if [[ "$DEBUG" == true ]]; then
    printf "SEPARATERAWFINISH: %s\n" "$SEPARATERAWFINISH"
@@ -73,9 +83,16 @@ if [[ "$DEBUG" == true ]]; then
    printf "CDDB_HELLO: %s\n" "$CDDB_HELLO"
    printf "MB_CACHE_DIR: %s\n" "$MB_CACHE_DIR"
    printf "PASS1_RETRIES: %s\n" "$PASS1_RETRIES"
+   printf "PASS1_TIMEOUT_PERCENT: %s\n" "$PASS1_TIMEOUT_PERCENT"
+   printf "PASS1_TIMEOUT_MIN: %s\n" "$PASS1_TIMEOUT_MIN"
+   printf "PASS1_TIMEOUT: %s\n" "${PASS1_TIMEOUT:-auto}"
    printf "PASS2_SPEED: %s\n" "$PASS2_SPEED"
    printf "PASS2_RETRIES: %s\n" "$PASS2_RETRIES"
    printf "PASS2_RETRIES_AUDIOBOOK: %s\n" "$PASS2_RETRIES_AUDIOBOOK"
+   printf "PASS2_TIMEOUT: %s\n" "$PASS2_TIMEOUT"
+   printf "PASS3_SPEED: %s\n" "$PASS3_SPEED"
+   printf "PASS3_RETRIES: %s\n" "$PASS3_RETRIES"
+   printf "PASS3_TIMEOUT: %s\n" "$PASS3_TIMEOUT"
 fi
 
 BAD_RESPONSE=0
@@ -443,17 +460,36 @@ handle_cd_disc() {
 
    # Pass confs override the reader behavior from abcde.conf. abcde stops
    # reading at the first track it cannot read, so failed tracks are
-   # retried alone at low speed, then the remaining tracks are read at
-   # full speed again.
+   # retried alone at low speed (pass 2, aborting on skip), then retried
+   # at low speed once more skipping unreadable sectors (pass 3), and the
+   # remaining tracks are read at full speed again.
    local pass1_conf="${RIPPER_DIR}/ripper-pass1.conf"
    local pass2_conf="${RIPPER_DIR}/ripper-pass2.conf"
+   local pass3_conf="${RIPPER_DIR}/ripper-pass3.conf"
+   local reader="/ripper/ripper-reader.sh"
    cat >"${pass1_conf}" <<EOF
+CDPARANOIA="${reader}"
 CDPARANOIAOPTS="--never-skip=${PASS1_RETRIES} --abort-on-skip --stderr-progress"
+export RIPPER_PASS=1
+export RIPPER_PASS1_TIMEOUT_PERCENT="${PASS1_TIMEOUT_PERCENT}"
+export RIPPER_PASS1_TIMEOUT_MIN="${PASS1_TIMEOUT_MIN}"
+export RIPPER_PASS1_TIMEOUT="${PASS1_TIMEOUT}"
 EJECTCD=n
 EOF
    cat >"${pass2_conf}" <<EOF
-CDPARANOIAOPTS="--never-skip=${pass2_retries} --stderr-progress"
+CDPARANOIA="${reader}"
+CDPARANOIAOPTS="--never-skip=${pass2_retries} --abort-on-skip --stderr-progress"
 CDSPEEDVALUE="${PASS2_SPEED}"
+export RIPPER_PASS=2
+export RIPPER_PASS_TIMEOUT="${PASS2_TIMEOUT}"
+EJECTCD=n
+EOF
+   cat >"${pass3_conf}" <<EOF
+CDPARANOIA="${reader}"
+CDPARANOIAOPTS="--never-skip=${PASS3_RETRIES} --stderr-progress"
+CDSPEEDVALUE="${PASS3_SPEED}"
+export RIPPER_PASS=3
+export RIPPER_PASS_TIMEOUT="${PASS3_TIMEOUT}"
 EJECTCD=n
 EOF
 
@@ -496,13 +532,18 @@ EOF
          break
       fi
 
-      printf "%s : Track %s could not be read, retrying at %sx speed\n" "$(date "+%d.%m.%Y %T")" "${failed}" "${PASS2_SPEED}"
+      printf "%s : Track %s could not be read, retrying at %sx speed (pass 2)\n" "$(date "+%d.%m.%Y %T")" "${failed}" "${PASS2_SPEED}"
       skip_start=$(wc -l 2>/dev/null <"${LOGFILE}" || echo 0)
       rip_tracks "${pass2_conf}" "${failed}"
-      SKIP_EVENTS="${SKIP_EVENTS}
-$(collect_skips "${skip_start}" "$(wc -l 2>/dev/null <"${LOGFILE}" || echo 0)")"
       if [[ -n "$(parse_failed_track "${skip_start}")" ]]; then
-         printf "%s : ERROR: Track %s is unreadable even at %sx speed, giving up on it.\n" "$(date "+%d.%m.%Y %T")" "${failed}" "${PASS2_SPEED}"
+         printf "%s : Track %s is still unreadable at %sx speed, retrying at %sx speed and zero-filling skipped sectors (pass 3)\n" "$(date "+%d.%m.%Y %T")" "${failed}" "${PASS2_SPEED}" "${PASS3_SPEED}"
+         skip_start=$(wc -l 2>/dev/null <"${LOGFILE}" || echo 0)
+         rip_tracks "${pass3_conf}" "${failed}"
+         SKIP_EVENTS="${SKIP_EVENTS}
+$(collect_skips "${skip_start}" "$(wc -l 2>/dev/null <"${LOGFILE}" || echo 0)")"
+         if [[ -n "$(parse_failed_track "${skip_start}")" ]]; then
+            printf "%s : ERROR: Track %s is unreadable even at %sx speed, giving up on it.\n" "$(date "+%d.%m.%Y %T")" "${failed}" "${PASS3_SPEED}"
+         fi
       fi
 
       # continue with the tracks after the failed one
