@@ -27,6 +27,6 @@ RUN apt-get update \
 
 # Move Files and set permissions
 COPY root/ /
-RUN chmod +x /etc/my_init.d/*.sh
+RUN chmod +x /etc/my_init.d/*.sh /usr/local/bin/eyeD3
 
 CMD [ "/etc/my_init.d/ripper.sh" ]

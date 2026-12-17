@@ -1,0 +1,31 @@
+#!/bin/bash
+# Work around abcde passing an empty/unknown genre (255) to eyeD3.
+# Ubuntu's eyeD3 0.9.7 prints "Unknown genre ID: 255", exits 0, and writes
+# no tags at all. Drop that genre option so tagging succeeds without adding
+# a fake genre; leave valid genre options untouched.
+
+args=()
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    -G|--genre)
+      if [ "$#" -ge 2 ]; then
+        if [ "$2" != "255" ]; then
+          args+=("$1" "$2")
+        fi
+        shift 2
+      else
+        args+=("$1")
+        shift
+      fi
+      ;;
+    -G255|--genre=255)
+      shift
+      ;;
+    *)
+      args+=("$1")
+      shift
+      ;;
+  esac
+done
+
+exec /usr/bin/eyeD3 "${args[@]}"
